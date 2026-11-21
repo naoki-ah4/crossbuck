@@ -1,4 +1,5 @@
 import { renderToResponse } from "./html.js"
+import { findComponentName, findExportedFunction, isHttpMethod, type PageData } from "./page-module.js"
 import type { RenderResult } from "./render.js"
 import { createRoute, createRouter, pageKeyToPathname } from "./routes.js"
 
@@ -11,28 +12,29 @@ export type HandlerResult = RenderResult | Response
 
 export type Handler = (context: HandlerContext) => HandlerResult | Promise<HandlerResult>
 
-const httpMethods = ["GET", "QUERY", "POST", "PUT", "PATCH", "DELETE"] as const
-
-export type HttpMethod = (typeof httpMethods)[number]
-
 export type PageLoaders<M> = Record<string, () => Promise<M>>
 
 export type App = {
   fetch: (request: Request) => Promise<Response>
 }
 
-const isHttpMethod = (method: string): method is HttpMethod => httpMethods.some((httpMethod) => httpMethod === method)
+const findHandler = <M>(page: M, method: string): Handler | undefined =>
+  isHttpMethod(method) ? findExportedFunction(page, method) : undefined
 
-const findHandler = <M>(page: M, method: string): Handler | undefined => {
-  if (!isHttpMethod(method) || typeof page !== "object" || page === null) {
-    return undefined
+const toPageData = <M>(key: string, page: M, result: RenderResult): PageData => {
+  const component = findComponentName(page, result.component)
+  if (!component) {
+    throw new Error(`${key} の render() に渡したコンポーネントをブラウザで特定できません`)
   }
-  const exported = new Map(Object.entries(page)).get(method)
-  return typeof exported === "function" ? exported : undefined
+  const layout = result.options.layout ? findComponentName(page, result.options.layout) : undefined
+  if (result.options.layout && !layout) {
+    throw new Error(`${key} の render() に渡したレイアウトをブラウザで特定できません`)
+  }
+  return { page: key, component, layout, props: result.props }
 }
 
 export const createApp = <M>(pages: PageLoaders<M>): App => {
-  const routes = Object.entries(pages).map(([key, load]) => createRoute(pageKeyToPathname(key), load))
+  const routes = Object.entries(pages).map(([key, load]) => createRoute(pageKeyToPathname(key), { key, load }))
   const findPage = createRouter(routes)
 
   const fetch = async (request: Request): Promise<Response> => {
@@ -40,13 +42,15 @@ export const createApp = <M>(pages: PageLoaders<M>): App => {
     if (!match) {
       return new Response("Not Found", { status: 404 })
     }
-    const page = await match.value()
+    const page = await match.value.load()
     const handler = findHandler(page, request.method)
     if (!handler) {
       return new Response("Method Not Allowed", { status: 405 })
     }
     const result = await handler({ request, params: match.params })
-    return result instanceof Response ? result : renderToResponse(result)
+    return result instanceof Response
+      ? result
+      : renderToResponse(result, toPageData(match.value.key, page, result))
   }
 
   return { fetch }

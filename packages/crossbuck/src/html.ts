@@ -1,15 +1,23 @@
 import { createElement } from "react"
 import { renderToReadableStream } from "react-dom/server"
+import { clientEntryTags } from "virtual:crossbuck/document"
+import { pageDataElementId, rootElementId, type PageData } from "./page-module.js"
 import type { RenderResult } from "./render.js"
 
-const documentHead = '<!doctype html><html><head><meta charset="utf-8"></head><body><div id="root">'
+const serializePageData = (pageData: PageData): string => JSON.stringify(pageData).replaceAll("<", "\\u003c")
+
+const documentHead = (pageData: PageData): string =>
+  `<!doctype html><html><head><meta charset="utf-8">${clientEntryTags}</head><body>` +
+  `<script type="application/json" id="${pageDataElementId}">${serializePageData(pageData)}</script>` +
+  `<div id="${rootElementId}">`
+
 const documentTail = "</div></body></html>"
 
-const wrapStream = (body: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> => {
+const wrapStream = (head: string, body: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> => {
   const encoder = new TextEncoder()
   return new ReadableStream({
     start: async (controller) => {
-      controller.enqueue(encoder.encode(documentHead))
+      controller.enqueue(encoder.encode(head))
       for await (const chunk of body) {
         controller.enqueue(chunk)
       }
@@ -19,7 +27,7 @@ const wrapStream = (body: ReadableStream<Uint8Array>): ReadableStream<Uint8Array
   })
 }
 
-export const renderToResponse = async (result: RenderResult): Promise<Response> => {
+export const renderToResponse = async (result: RenderResult, pageData: PageData): Promise<Response> => {
   const { layout, status = 200, headers } = result.options
   const element = layout ? createElement(layout, null, result.element) : result.element
   const body = await renderToReadableStream(element)
@@ -27,5 +35,5 @@ export const renderToResponse = async (result: RenderResult): Promise<Response> 
   if (!responseHeaders.has("Content-Type")) {
     responseHeaders.set("Content-Type", "text/html; charset=utf-8")
   }
-  return new Response(wrapStream(body), { status, headers: responseHeaders })
+  return new Response(wrapStream(documentHead(pageData), body), { status, headers: responseHeaders })
 }

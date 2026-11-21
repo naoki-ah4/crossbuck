@@ -1,6 +1,7 @@
 import { createServer as createHttpServer } from "node:http"
 import { getRequestListener } from "@hono/node-server"
 import { createServer as createViteServer, isRunnableDevEnvironment } from "vite"
+import { crossbuck } from "./vite-plugin.js"
 
 type ServerEntry = {
   default: {
@@ -13,7 +14,7 @@ export type DevOptions = {
 }
 
 export const startDevServer = async ({ port }: DevOptions): Promise<void> => {
-  const vite = await createViteServer({ server: { middlewareMode: true }, appType: "custom" })
+  const vite = await createViteServer({ plugins: [crossbuck()], server: { middlewareMode: true }, appType: "custom" })
   const ssr = vite.environments.ssr
   if (!ssr || !isRunnableDevEnvironment(ssr)) {
     throw new Error("Viteのssr環境でモジュールを実行できません")

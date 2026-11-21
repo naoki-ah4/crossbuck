@@ -10,6 +10,7 @@ export type RenderOptions = {
 
 export type RenderResult = {
   readonly kind: "render"
+  readonly component: object
   readonly element: ReactElement
   readonly props: object
   readonly options: RenderOptions
@@ -21,7 +22,7 @@ export const render = <P extends object>(
   component: ComponentType<P>,
   props: P,
   options: RenderOptions = {},
-): RenderResult => ({ kind: "render", element: createElement(component, props), props, options })
+): RenderResult => ({ kind: "render", component, element: createElement(component, props), props, options })
 
 export const redirect = (location: string, status: RedirectStatus = 303): Response =>
   new Response(null, { status, headers: { Location: location } })

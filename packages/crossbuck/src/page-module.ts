@@ -1,0 +1,42 @@
+import type { ComponentType } from "react"
+
+export const httpMethods = ["GET", "QUERY", "POST", "PUT", "PATCH", "DELETE"] as const
+
+export type HttpMethod = (typeof httpMethods)[number]
+
+export const componentsExportName = "__crossbuckComponents"
+
+export const pageDataElementId = "__crossbuck"
+
+export const rootElementId = "root"
+
+export type PageData = {
+  page: string
+  component: string
+  layout: string | undefined
+  props: object
+}
+
+export const isHttpMethod = (method: string): method is HttpMethod =>
+  httpMethods.some((httpMethod) => httpMethod === method)
+
+const findExport = <M>(page: M, name: string) =>
+  typeof page === "object" && page !== null ? new Map(Object.entries(page)).get(name) : undefined
+
+const findComponents = <M>(page: M) => {
+  const components = findExport(page, componentsExportName)
+  return typeof components === "object" && components !== null ? new Map(Object.entries(components)) : new Map()
+}
+
+export const findComponentName = <M>(page: M, component: object): string | undefined =>
+  [...findComponents(page)].find(([, value]) => value === component)?.[0]
+
+export const findComponent = <M>(page: M, name: string): ComponentType<object> | undefined => {
+  const component = findComponents(page).get(name)
+  return typeof component === "function" ? component : undefined
+}
+
+export const findExportedFunction = <M>(page: M, name: string) => {
+  const exported = findExport(page, name)
+  return typeof exported === "function" ? exported : undefined
+}

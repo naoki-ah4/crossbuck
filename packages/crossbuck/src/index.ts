@@ -21,20 +21,15 @@ export type HandlerContext = {
   params: Record<string, string>
 }
 
-export type HandlerResult = RenderResult<any> | Response
+export type RedirectStatus = 301 | 302 | 303 | 307 | 308
 
-export function render<P>(
+export const render = <P>(
   component: ComponentType<P>,
   props: P,
   options: RenderOptions = {},
-): RenderResult<P> {
-  return { kind: "render", component, props, options }
-}
+): RenderResult<P> => ({ kind: "render", component, props, options })
 
-export function redirect(location: string, status: 301 | 302 | 303 | 307 | 308 = 303): Response {
-  return new Response(null, { status, headers: { Location: location } })
-}
+export const redirect = (location: string, status: RedirectStatus = 303): Response =>
+  new Response(null, { status, headers: { Location: location } })
 
-export function json(data: unknown, init?: ResponseInit): Response {
-  return Response.json(data, init)
-}
+export const json = <T>(data: T, init?: ResponseInit): Response => Response.json(data, init)

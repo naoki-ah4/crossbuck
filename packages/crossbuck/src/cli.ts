@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 
-const COMMANDS = ["dev", "build", "start"] as const
+const commands = ["dev", "build", "start"]
 
 const [command] = process.argv.slice(2)
 
-if (!command || !(COMMANDS as readonly string[]).includes(command)) {
-  console.log(`使い方: crossbuck <${COMMANDS.join("|")}>`)
+if (!command || !commands.includes(command)) {
+  console.log(`使い方: crossbuck <${commands.join("|")}>`)
   process.exit(command ? 1 : 0)
 }
 

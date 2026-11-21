@@ -13,12 +13,12 @@ Next.js Pages Routerの使いやすさと、React Routerの単純さを掛け合
 import { render, redirect } from "crossbuck"
 import { AdminLayout } from "../../layouts/admin"
 
-export async function GET({ params }) {
+export const GET = async ({ params }) => {
   const user = await db.user.find(params.id)
   return render(UserPage, { user }, { layout: AdminLayout })
 }
 
-export async function POST({ request, params }) {
+export const POST = async ({ request, params }) => {
   const errors = await saveUser(params.id, await request.formData())
   if (errors) {
     return render(UserPage, { errors }, { layout: AdminLayout, status: 422 })
@@ -26,7 +26,7 @@ export async function POST({ request, params }) {
   return redirect("/users")
 }
 
-function UserPage({ user, errors }) {
+const UserPage = ({ user, errors }) => {
   // 普通のReactコンポーネント。useStateもuseEffectもそのまま使える
 }
 ```

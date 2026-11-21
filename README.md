@@ -1,0 +1,163 @@
+# Crossbuck
+
+普通に書けるReactフレームワーク。RSCなし、暗黙動作なし。
+
+Next.js Pages Routerの使いやすさと、React Routerの単純さを掛け合わせることを目指しています。
+
+> **状態: 構想段階です。** まだ実装はなく、このREADMEは設計の宣言です。ここに書かれたAPIは変わる可能性があります。
+
+## 書き方の例
+
+```tsx
+// pages/users/[id].tsx
+import { render, redirect } from "crossbuck"
+import { AdminLayout } from "../../layouts/admin"
+
+export async function GET({ params }) {
+  const user = await db.user.find(params.id)
+  return render(UserPage, { user }, { layout: AdminLayout })
+}
+
+export async function POST({ request, params }) {
+  const errors = await saveUser(params.id, await request.formData())
+  if (errors) {
+    return render(UserPage, { errors }, { layout: AdminLayout, status: 422 })
+  }
+  return redirect("/users")
+}
+
+function UserPage({ user, errors }) {
+  // 普通のReactコンポーネント。useStateもuseEffectもそのまま使える
+}
+```
+
+ファイルの場所がURLになり、HTTPメソッドと同じ名前の関数がリクエストを受け、何を描画するかは `render()` に書いてあります。覚えることはこれで全部です。
+
+## 原則
+
+### 1. そのファイルを読めば挙動がわかる
+
+別のファイルの存在や名前が、このファイルの挙動を変えることはありません。置くだけで配下に適用されるレイアウトや、置くだけで全体に適用されるミドルウェアはありません。使うものは使う場所に書きます。
+
+唯一の規約は「`pages/` 内のファイルの場所がURLになる」ことです。
+
+### 2. 書き方は1通り
+
+ハンドラが返すのは `render()` か `Response` のどちらかです。何も書かなければ何かが描画される、ということはありません。default exportに特別な意味もありません。
+
+### 3. React Server Componentsを使わない
+
+コンポーネントはすべて普通のReactコンポーネントです。サーバーでHTMLにして、ブラウザでハイドレートします。`"use client"` も `"use server"` も書きません。
+
+境界は1本だけです。ハンドラはサーバーだけで動き、ブラウザ向けのバンドルには入りません。コンポーネントはサーバーとブラウザの両方で動きます。
+
+### 4. 型のためにコードを曲げない
+
+型は推論で付けます。型を通すための専用の関数で包んだり、生成されたファイルをimportしたり、という作法を求めません。型安全は大事ですが、書きやすさと読みやすさより上には置きません。
+
+### 5. 利用者を振り回さない
+
+名前を変えない、推奨の書き方を作り直さない、別のプロジェクトと統合しない。一度書いたコードが長く動き続けることを優先します。
+
+## 仕様(予定)
+
+### ルーティング
+
+`pages/` 内のファイルがそのままURLになります。
+
+| ファイル | URL |
+|---|---|
+| `pages/index.tsx` | `/` |
+| `pages/about.tsx` | `/about` |
+| `pages/users/[id].tsx` | `/users/:id` |
+
+### ハンドラ
+
+ページファイルから、HTTPメソッドと同じ名前の関数をexportします(`GET`、`POST`、`PUT`、`PATCH`、`DELETE`)。引数は `{ request, params }` で、`request` はWeb標準の `Request` です。
+
+返せるのは次の2つだけです。
+
+- `render(Component, props, options)`: ページを描画する
+- `Response`: そのまま返す。`redirect()` や `json()` はこれを作る補助関数
+
+`Response` を返せるので、ページとAPIに区別はありません。JSONを返すハンドラを書けば、それがAPIです。
+
+### render
+
+```ts
+render(Component, props, { layout, status, headers })
+```
+
+- `Component`: 描画するコンポーネント
+- `props`: コンポーネントに渡す値。ブラウザへ送るので、JSONにできる値に限ります
+- `layout`: 包むレイアウト。省略すればレイアウトなし
+
+### レイアウト
+
+レイアウトは `children` を受け取るただのコンポーネントで、`render()` の `layout` で指定します。ネストしたければ、レイアウトの中で別のレイアウトを使います。
+
+遷移の前後で同じレイアウトが指定されていれば、レイアウトは再マウントされず、状態が保たれます。
+
+### レンダリング
+
+サーバーでHTMLを生成し、ブラウザでハイドレートします。ハンドラとそこからしか使われないコードは、ブラウザ向けのバンドルに含まれません。
+
+ページ間を遷移するときは、ブラウザが次のページの `GET` を呼び、propsだけを受け取って描画します。
+
+## やらないこと
+
+- React Server Components、Server Actions
+- 置くだけで適用される特別なファイル(`_layout`、`_app`、`_middleware` など)
+- コード生成に頼る型付け
+- 独自のデータ取得用語(loader、action、getServerSideProps など)
+
+## 未決事項
+
+- フォーム送信(`POST`)をJavaScriptで行うときの書き方
+- ミドルウェアの登録方法(設定ファイルで明示する方向)
+- 404とエラー画面の指定方法
+- `render()` に渡したコンポーネントを、ブラウザ側で特定する仕組み
+- 静的生成(SSG)に対応するか
+- ライセンス
+
+## 始め方(予定)
+
+```sh
+pnpm create crossbuck my-app
+cd my-app
+pnpm dev
+```
+
+生成される `package.json` には次のスクリプトが入ります。
+
+```jsonc
+{
+  "scripts": {
+    "dev": "crossbuck dev",
+    "build": "crossbuck build",
+    "start": "crossbuck start",
+    "xbuck": "crossbuck"
+  }
+}
+```
+
+`xbuck` はその他のコマンドを短く呼ぶためのスクリプトです。フレームワークの機能ではなく、あなたのプロジェクトに書かれたただの1行なので、消しても名前を変えても構いません。
+
+```sh
+pnpm xbuck dev --port 4000
+npm run xbuck -- dev --port 4000   # npmではフラグの前に -- が必要
+```
+
+npm、pnpm、yarn、bunのどれでも使えます。
+
+## 名前の由来
+
+crossbuckは、踏切に立っているX字の警標のことです。
+
+`render()` を呼んで描画するやり方や、HTTPメソッドごとにハンドラを書くやり方は、Ruby on Railsから借りました。Railsの線路とReactの道路が交わる場所、という意味で踏切の名前を付けています。
+
+ただし、Railsの「設定より規約」は借りていません。踏切では、警報が鳴り、遮断機が下り、何が起きるかが誰にでも見えます。Crossbuckも同じで、起きることはすべて書いてあります。
+
+## 開発
+
+Node.jsで動かし、Viteを基盤にします。このリポジトリの開発にはpnpmを使います。

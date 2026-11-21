@@ -73,7 +73,7 @@ const UserPage = ({ user, errors }) => {
 
 ### ハンドラ
 
-ページファイルから、HTTPメソッドと同じ名前の関数をexportします(`GET`、`POST`、`PUT`、`PATCH`、`DELETE`)。引数は `{ request, params }` で、`request` はWeb標準の `Request` です。
+ページファイルから、HTTPメソッドと同じ名前の関数をexportします(`GET`、`QUERY`、`POST`、`PUT`、`PATCH`、`DELETE`)。引数は `{ request, params }` で、`request` はWeb標準の `Request` です。
 
 返せるのは次の2つだけです。
 
@@ -104,6 +104,51 @@ render(Component, props, { layout, status, headers })
 
 ページ間を遷移するときは、ブラウザが次のページの `GET` を呼び、propsだけを受け取って描画します。
 
+### サーバーとブラウザの入口
+
+プロジェクトの直下に `server.ts` と `client.ts` を置きます。どちらも `create-crossbuck` が作ります。
+
+```ts
+// server.ts
+import { createApp } from "crossbuck"
+
+const app = createApp(import.meta.glob("/pages/**/*.tsx"))
+
+export default { fetch: app.fetch }
+```
+
+```ts
+// client.ts
+import { hydrate } from "crossbuck/client"
+
+hydrate(import.meta.glob("/pages/**/*.tsx"))
+```
+
+`server.ts` は、`fetch` を持つオブジェクトをdefault exportします。Bun、Deno、Cloudflare Workersがそのまま動かせる形です。ミドルウェア、静的ファイルの配信、実行環境ごとの設定は、`app.fetch` を包んでここに書きます。
+
+```ts
+// server.ts(ミドルウェアを使う例)
+export default {
+  fetch: (request: Request) => requireLogin(request, app.fetch),
+}
+```
+
+`client.ts` は、ブラウザで最初に読み込まれるファイルです。グローバルなCSSの読み込みや、ブラウザだけで行う初期化もここに書きます。
+
+2つの `import.meta.glob` には同じパターンを書きます。`eager: true` を付けなければページごとに別のファイルに分かれ、ブラウザは開いたページの分だけを読み込みます。
+
+### ビルドの出力
+
+`crossbuck build` は次のファイルを出力します。
+
+```
+dist/
+├─ server/index.js   # server.ts と、そこから使うコードをまとめたもの
+└─ client/           # ブラウザ向けのJSとCSS
+```
+
+`dist/server/index.js` は、Bun、Deno、Cloudflare Workersでそのまま動かせます。Nodeでは `crossbuck start` が、`dist/client/` の配信と `fetch` の呼び出しを行います。ほかの実行環境では、`dist/client/` は `server.ts` かその実行環境の仕組みで配信します。
+
 ## やらないこと
 
 - React Server Components、Server Actions
@@ -114,7 +159,6 @@ render(Component, props, { layout, status, headers })
 ## 未決事項
 
 - フォーム送信(`POST`)をJavaScriptで行うときの書き方
-- ミドルウェアの登録方法(設定ファイルで明示する方向)
 - 404とエラー画面の指定方法
 - `render()` に渡したコンポーネントを、ブラウザ側で特定する仕組み
 - 静的生成(SSG)に対応するか

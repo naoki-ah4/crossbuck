@@ -1,0 +1,29 @@
+import { createElement, type ComponentType, type ReactElement, type ReactNode } from "react"
+
+export type Layout = ComponentType<{ children: ReactNode }>
+
+export type RenderOptions = {
+  layout?: Layout
+  status?: number
+  headers?: HeadersInit
+}
+
+export type RenderResult = {
+  readonly kind: "render"
+  readonly element: ReactElement
+  readonly props: object
+  readonly options: RenderOptions
+}
+
+export type RedirectStatus = 301 | 302 | 303 | 307 | 308
+
+export const render = <P extends object>(
+  component: ComponentType<P>,
+  props: P,
+  options: RenderOptions = {},
+): RenderResult => ({ kind: "render", element: createElement(component, props), props, options })
+
+export const redirect = (location: string, status: RedirectStatus = 303): Response =>
+  new Response(null, { status, headers: { Location: location } })
+
+export const json = <T>(data: T, init?: ResponseInit): Response => Response.json(data, init)

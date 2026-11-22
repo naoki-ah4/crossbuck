@@ -93,9 +93,17 @@ const Root = () => {
   return view.layout ? createElement(view.layout, null, element) : element
 }
 
+const parseJson = (text: string) => {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
 const readInitialPageData = (): PageData => {
   const text = document.getElementById(pageDataElementId)?.textContent
-  const pageData = text ? parsePageData(JSON.parse(text)) : undefined
+  const pageData = text ? parsePageData(parseJson(text)) : undefined
   if (!pageData) {
     throw new Error(`The content of #${pageDataElementId} is invalid`)
   }

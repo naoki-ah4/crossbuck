@@ -39,12 +39,23 @@ describe("hydrate", () => {
     expect(consoleError).not.toHaveBeenCalled()
   })
 
-  test("ページデータが壊れていればエラーにする", async () => {
+  test.each([
+    ["形が違うJSON", '{"page":1}'],
+    ["JSONとして読めない", "{not json"],
+    ["空", ""],
+  ])("ページデータが%sならエラーにする", async (_, content) => {
     await loadServerHtml("/")
     const pageData = document.getElementById("__crossbuck")
-    if (pageData) {
-      pageData.textContent = '{"page":1}'
+    if (!pageData) {
+      throw new Error("#__crossbuck is not rendered")
     }
+    pageData.textContent = content
+    await expect(hydrate(pages)).rejects.toThrow("The content of #__crossbuck is invalid")
+  })
+
+  test("ページデータの要素がなければエラーにする", async () => {
+    await loadServerHtml("/")
+    document.getElementById("__crossbuck")?.remove()
     await expect(hydrate(pages)).rejects.toThrow("The content of #__crossbuck is invalid")
   })
 
@@ -52,7 +63,12 @@ describe("hydrate", () => {
     await expect(open("/", {})).rejects.toThrow("/pages/index.tsx is not included in the import.meta.glob of client.ts")
   })
 
-  test("ページにコンポーネントが見つからなければエラーにする", async () => {
+  test("ページにページのコンポーネントが見つからなければエラーにする", async () => {
+    const pagesWithoutPage = { "/pages/index.tsx": page({ __crossbuckComponents: { MainLayout } }) }
+    await expect(open("/", pagesWithoutPage)).rejects.toThrow("Component CounterPage was not found in /pages/index.tsx")
+  })
+
+  test("ページにレイアウトが見つからなければエラーにする", async () => {
     const pagesWithoutLayout = { "/pages/index.tsx": page({ __crossbuckComponents: { CounterPage } }) }
     await expect(open("/", pagesWithoutLayout)).rejects.toThrow("Layout MainLayout was not found in /pages/index.tsx")
   })

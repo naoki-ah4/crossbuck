@@ -70,17 +70,29 @@ const UserPage = ({ user, errors }) => {
 | `pages/index.tsx` | `/` |
 | `pages/about.tsx` | `/about` |
 | `pages/users/[id].tsx` | `/users/:id` |
+| `pages/docs/[...slug].tsx` | `/docs/` 以下の1つ以上のセグメント |
 
 ### ハンドラ
 
-ページファイルから、HTTPメソッドと同じ名前の関数をexportします(`GET`、`QUERY`、`POST`、`PUT`、`PATCH`、`DELETE`)。引数は `{ request, params }` で、`request` はWeb標準の `Request` です。
+ページファイルから、HTTPメソッドと同じ名前の関数をexportします(`GET`、`QUERY`、`POST`、`PUT`、`PATCH`、`DELETE`)。どのメソッドでも受けたいときは `ALL` をexportします。メソッドと同じ名前のハンドラがあればそちらが、なければ `ALL` が受けます。
+
+引数は `{ request, params }` です。`request` は届いたままのWeb標準の `Request` で、`params` にはURLのセグメントをデコードした文字列が入ります。`[...slug]` の値は、デコードしたセグメントを `/` でつないだ文字列です。
 
 返せるのは次の2つだけです。
 
 - `render(Component, props, options)`: ページを描画する
 - `Response`: そのまま返す。`redirect()` や `json()` はこれを作る補助関数
 
-`Response` を返せるので、ページとAPIに区別はありません。JSONを返すハンドラを書けば、それがAPIです。
+`Response` を返せるので、ページとAPIに区別はありません。JSONを返すハンドラを書けば、それがAPIです。`[...slug]` と `ALL` を組み合わせれば、`/api` 以下を別のフレームワークに任せることもできます。
+
+```ts
+// pages/api/[...slug].ts
+const api = new Hono().basePath("/api")
+
+export const ALL = ({ request }) => api.fetch(request)
+```
+
+ハンドラから `notFound()` を返すと、エラー画面を404で表示します。
 
 ### render
 
@@ -109,6 +121,29 @@ import { Link } from "crossbuck/client"
 
 <Link href="/users/1">ユーザー1</Link>
 ```
+
+### エラー画面
+
+エラー画面は、`createApp` の `error` で指定します。エラー画面のファイルは `pages/` の外に置き、2つの `import.meta.glob` に含めます。`pages/` 内のファイルだけがURLになるので、エラー画面のファイルはURLになりません。
+
+```ts
+// server.ts
+const app = createApp(import.meta.glob(["/pages/**/*.tsx", "/errors/*.tsx"]), {
+  error: "/errors/error.tsx",
+})
+```
+
+```tsx
+// errors/error.tsx
+export const GET = ({ status, error }) => {
+  const stack = import.meta.env.DEV ? error?.stack : undefined
+  return render(ErrorPage, { status, stack }, { status })
+}
+```
+
+エラー画面は、ページと同じように `GET` をexportします。引数には `status` が加わり、ハンドラで例外が起きたときは `error` も渡されます。`error` は本番でも渡されるので、スタックトレースのように見せてはいけない情報は、例のように自分で出し分けます。どのページにも一致しない(404)、メソッドのハンドラがない(405)、URLが不正(400)、例外が起きた(500)のいずれでも、このハンドラが呼ばれます。
+
+`error` を指定しなければ、Crossbuckが用意した簡単なエラー画面を表示します。devでは、500のときにスタックトレースも表示します。
 
 ### サーバーとブラウザの入口
 
@@ -165,8 +200,6 @@ dist/
 ## 未決事項
 
 - フォーム送信(`POST`)をJavaScriptで行うときの書き方
-- 404とエラー画面の指定方法
-- `render()` に渡したコンポーネントを、ブラウザ側で特定する仕組み
 - 静的生成(SSG)に対応するか
 - ライセンス
 

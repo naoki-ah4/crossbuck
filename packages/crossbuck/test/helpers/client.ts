@@ -15,8 +15,9 @@ const isRedirect = (response: Response): boolean =>
 const toUrl = (input: string | URL | Request): string => (input instanceof Request ? input.url : String(input))
 
 /** pagesから作ったapp.fetchをサーバーの代わりにし、ブラウザと同じようにリダイレクトをたどるfetchを各テストに用意する */
-export const createClientTest = (pages: PageLoaders<object>, options?: AppOptions) => {
-  const app = createApp(pages, options)
+export const createClientTest = (pages: PageLoaders<object>, options: Partial<AppOptions> = {}) => {
+  const root = options.root ?? "/pages"
+  const app = createApp(pages, { ...options, root })
   const state: { requests: Request[]; listeners: RegisteredListener[] } = { requests: [], listeners: [] }
 
   const send = async (request: Request, redirectCount: number): Promise<Response> => {
@@ -65,7 +66,7 @@ export const createClientTest = (pages: PageLoaders<object>, options?: AppOption
 
   const open = async (path: string, clientPages: PageLoaders<object> = pages): Promise<void> => {
     await loadServerHtml(path)
-    await hydrate(clientPages)
+    await hydrate(clientPages, { root })
   }
 
   const navigationRequests = () =>

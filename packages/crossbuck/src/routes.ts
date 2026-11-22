@@ -18,11 +18,14 @@ const dynamicSegmentPattern = /^\[(.+)\]$/
 
 const catchAllSegmentPattern = /^\[\.\.\.(.+)\]$/
 
-export const isRouteKey = (key: string): boolean => key.startsWith("/pages/")
+const toRootPrefix = (root: string): string => (root.endsWith("/") ? root : `${root}/`)
 
-export const pageKeyToPathname = (key: string): string => {
+/** rootの下にあるキーか */
+export const isRouteKey = (key: string, root: string): boolean => key.startsWith(toRootPrefix(root))
+
+export const pageKeyToPathname = (key: string, root: string): string => {
   const path = key
-    .replace(/^\/pages/, "")
+    .slice(toRootPrefix(root).length - 1)
     .replace(/\.[jt]sx?$/, "")
     .replace(/\/index$/, "")
   return path === "" ? "/" : path
@@ -42,8 +45,8 @@ const splitPathname = (pathname: string): string[] => pathname.replace(/^\//, ""
 const toRequestSegments = (pathname: string): string[] =>
   pathname === "/" ? [] : splitPathname(pathname).map((segment) => decodeURIComponent(segment))
 
-export const createRoute = <T>(pageKey: string, value: T): Route<T> => {
-  const pathname = pageKeyToPathname(pageKey)
+export const createRoute = <T>(pageKey: string, root: string, value: T): Route<T> => {
+  const pathname = pageKeyToPathname(pageKey, root)
   const segments = pathname === "/" ? [] : splitPathname(pathname).map(toSegment)
   if (segments.slice(0, -1).some((segment) => segment.kind === "catchAll")) {
     throw new Error(`A catch-all segment must be the last segment: ${pageKey}`)

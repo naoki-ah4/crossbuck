@@ -33,7 +33,7 @@ describe("hydrate", () => {
     const consoleError = vi.spyOn(console, "error")
     await loadServerHtml("/")
     const serverButton = button()
-    await hydrate(pages)
+    await hydrate(pages, { root: "/pages" })
     serverButton?.click()
     await vi.waitFor(() => expect(button()?.textContent).toBe("<count>: 1"))
     expect(button()).toBe(serverButton)
@@ -51,13 +51,13 @@ describe("hydrate", () => {
       throw new Error("#__crossbuck is not rendered")
     }
     pageData.textContent = content
-    expect(await errorMessageOf(() => hydrate(pages))).toContain("#__crossbuck")
+    expect(await errorMessageOf(() => hydrate(pages, { root: "/pages" }))).toContain("#__crossbuck")
   })
 
   test("ページデータの要素がなければエラーにする", async () => {
     await loadServerHtml("/")
     document.getElementById("__crossbuck")?.remove()
-    expect(await errorMessageOf(() => hydrate(pages))).toContain("#__crossbuck")
+    expect(await errorMessageOf(() => hydrate(pages, { root: "/pages" }))).toContain("#__crossbuck")
   })
 
   test("hydrate()に渡したページにないならエラーにする", async () => {

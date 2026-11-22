@@ -42,6 +42,7 @@ npm install -D vite typescript @types/react @types/react-dom
 
 ```ts
 // pages.ts
+export const root = "/pages"
 export const pages = import.meta.glob("/pages/**/*.tsx")
 ```
 
@@ -53,16 +54,16 @@ export const pages = import.meta.glob("/pages/**/*.tsx")
 - オプションのうち、`base`、`exhaustive`、`caseSensitive` は使えません
 - `eager: true` は付けません。付けなければページごとに別のファイルに分かれ、ブラウザは開いたページの分だけを読み込みます
 
-パスを持つのは、このうち `pages/` 内のファイルです。
+ルートパスに対応するディレクトリを `root` に指定してください。
 
 ### 4. サーバーの入口を書く
 
 ```ts
 // server.ts
 import { createApp } from "crossbuck"
-import { pages } from "./pages"
+import { pages, root } from "./pages"
 
-const app = createApp(pages)
+const app = createApp(pages, { root })
 
 export default { fetch: app.fetch }
 ```
@@ -74,9 +75,9 @@ export default { fetch: app.fetch }
 ```ts
 // client.ts
 import { hydrate } from "crossbuck/client"
-import { pages } from "./pages"
+import { pages, root } from "./pages"
 
-hydrate(pages)
+hydrate(pages, { root })
 ```
 
 グローバルなCSSの読み込みや、ブラウザだけで行う初期化もここに書きます。

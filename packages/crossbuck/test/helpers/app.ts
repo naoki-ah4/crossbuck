@@ -13,7 +13,7 @@ export const page =
   async (): Promise<object> =>
     components ? { ...handlers, [componentsExportName]: components } : handlers
 
-export const createTestApp = (pages: PageLoaders<object>, options?: AppOptions) => {
-  const app = createApp(pages, options)
+export const createTestApp = (pages: PageLoaders<object>, options: Partial<AppOptions> = {}) => {
+  const app = createApp(pages, { root: "/pages", ...options })
   return (path: string, init?: RequestInit) => app.fetch(new Request(`http://localhost${path}`, init))
 }

@@ -182,11 +182,30 @@ describe("[...slug]", () => {
   })
 })
 
-describe("pages/の外のモジュール", () => {
-  test("URLにならない", async () => {
+describe("root", () => {
+  test("rootの外のモジュールはURLにならない", async () => {
     const requestWithOutside = createTestApp(echoPages(["/pages/index.tsx", "/errors/error.tsx", "/lib/tool.tsx"]))
     expect((await requestWithOutside("/errors/error")).status).toBe(404)
     expect((await requestWithOutside("/lib/tool")).status).toBe(404)
     expect((await (await requestWithOutside("/")).json()).name).toBe("index")
+  })
+
+  test.each(["/app/routes", "/app/routes/"])("rootからの相対パスがURLになる（root: %s）", async (root) => {
+    const requestRoutes = createTestApp(
+      { "/app/routes/users/[id].tsx": echoRoute("users/[id]"), "/pages/about.tsx": echoRoute("about") },
+      { root },
+    )
+    expect(await (await requestRoutes("/users/1")).json()).toEqual({ name: "users/[id]", params: { id: "1" } })
+    expect((await requestRoutes("/about")).status).toBe(404)
+  })
+
+  test("名前がrootで始まるだけの別のディレクトリはURLにならない", async () => {
+    const requestWithSibling = createTestApp(echoPages(["/pages/index.tsx", "/pages-old/about.tsx"]))
+    expect((await requestWithSibling("/about")).status).toBe(404)
+  })
+
+  test("rootが/なら、すべてのモジュールがURLになる", async () => {
+    const requestAll = createTestApp({ "/about.tsx": echoRoute("about") }, { root: "/" })
+    expect(await (await requestAll("/about")).json()).toEqual({ name: "about", params: {} })
   })
 })

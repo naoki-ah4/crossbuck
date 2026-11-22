@@ -30,6 +30,8 @@ export type ErrorHandler = (context: ErrorHandlerContext) => HandlerResult | Pro
 export type PageLoaders<M> = Record<string, () => Promise<M>>
 
 export type AppOptions = {
+  /** パスを持つページを置くディレクトリ。このディレクトリからの相対パスがページのパスになる */
+  root: string
   /** エラー画面のモジュールのキー */
   error?: string
 }
@@ -76,13 +78,15 @@ const respond = <M>(request: Request, key: string, page: M, result: RenderResult
     : renderToResponse(result, pageData)
 }
 
-export const createApp = <M>(pages: PageLoaders<M>, options: AppOptions = {}): App => {
+export const createApp = <M>(pages: PageLoaders<M>, options: AppOptions): App => {
   const loaders = new Map(Object.entries(pages))
   const errorPageKey = options.error
   if (errorPageKey !== undefined && !loaders.has(errorPageKey)) {
     throw new Error(`The error page ${errorPageKey} is not included in the pages passed to createApp`)
   }
-  const routes = [...loaders].filter(([key]) => isRouteKey(key)).map(([key, load]) => createRoute(key, { key, load }))
+  const routes = [...loaders]
+    .filter(([key]) => isRouteKey(key, options.root))
+    .map(([key, load]) => createRoute(key, options.root, { key, load }))
   const findPage = createRouter(routes)
 
   const renderErrorPage = async (request: Request, status: ErrorStatus, error: Error | undefined): Promise<Response> => {

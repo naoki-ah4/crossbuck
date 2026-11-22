@@ -6,23 +6,24 @@
 
 ```ts
 // pages.ts
+export const root = "/pages"
 export const pages = import.meta.glob(["/pages/**/*.tsx", "/errors/*.tsx"])
 ```
 
 ```ts
 // server.ts
 import { createApp } from "crossbuck"
-import { pages } from "./pages"
+import { pages, root } from "./pages"
 
-const app = createApp(pages, { error: "/errors/error.tsx" })
+const app = createApp(pages, { root, error: "/errors/error.tsx" })
 ```
 
 ```ts
 // client.ts
 import { hydrate } from "crossbuck/client"
-import { pages } from "./pages"
+import { pages, root } from "./pages"
 
-hydrate(pages)
+hydrate(pages, { root })
 ```
 
 - エラー画面のファイルは `pages.ts` の `import.meta.glob` に含め、そのキー(`/errors/error.tsx` のように `/` から始まるパス)を `error` に渡します

@@ -39,8 +39,6 @@ const UserPage = ({ user, errors }) => {
 
 別のファイルの存在や名前が、このファイルの挙動を変えることはありません。置くだけで配下に適用されるレイアウトや、置くだけで全体に適用されるミドルウェアはありません。使うものは使う場所に書きます。
 
-唯一の規約は「`pages/` 内のファイルの場所がURLになる」ことです。
-
 ### 2. 書き方は1通り
 
 ハンドラが返すのは `render()` か `Response` のどちらかです。何も書かなければ何かが描画される、ということはありません。default exportに特別な意味もありません。
@@ -63,7 +61,7 @@ const UserPage = ({ user, errors }) => {
 
 ### ルーティング
 
-`pages/` 内のファイルがそのままURLになります。
+`root` に渡したディレクトリ(ここでは `/pages`)の中のファイルが、そのままURLになります。
 
 | ファイル | URL |
 |---|---|
@@ -124,14 +122,15 @@ import { Link } from "crossbuck/client"
 
 ### エラー画面
 
-エラー画面は、`createApp` の `error` で指定します。エラー画面のファイルは `pages/` の外に置き、`pages.ts` の `import.meta.glob` に含めます。`pages/` 内のファイルだけがURLになるので、エラー画面のファイルはURLになりません。
+エラー画面は、`createApp` の `error` で指定します。エラー画面のファイルは `root` の外に置き、`pages.ts` の `import.meta.glob` に含めます。`root` の中のファイルだけがURLになるので、エラー画面のファイルはURLになりません。
 
 ```ts
 // pages.ts
+export const root = "/pages"
 export const pages = import.meta.glob(["/pages/**/*.tsx", "/errors/*.tsx"])
 
 // server.ts
-const app = createApp(pages, { error: "/errors/error.tsx" })
+const app = createApp(pages, { root, error: "/errors/error.tsx" })
 ```
 
 ```tsx
@@ -162,15 +161,16 @@ export default defineConfig({
 
 ```ts
 // pages.ts
+export const root = "/pages"
 export const pages = import.meta.glob("/pages/**/*.tsx")
 ```
 
 ```ts
 // server.ts
 import { createApp } from "crossbuck"
-import { pages } from "./pages"
+import { pages, root } from "./pages"
 
-const app = createApp(pages)
+const app = createApp(pages, { root })
 
 export default { fetch: app.fetch }
 ```
@@ -178,12 +178,12 @@ export default { fetch: app.fetch }
 ```ts
 // client.ts
 import { hydrate } from "crossbuck/client"
-import { pages } from "./pages"
+import { pages, root } from "./pages"
 
-hydrate(pages)
+hydrate(pages, { root })
 ```
 
-`pages.ts` の `import.meta.glob` が、ページとエラー画面の一覧です。`crossbuck()` はこのパターンに一致するファイルだけを変換し、ブラウザ向けのコードからハンドラとそこからしか使われないコードを取り除きます。パターンはこのファイルにだけ書き、`server.ts` と `client.ts` は同じ一覧をimportします。
+`pages.ts` の `import.meta.glob` が、ページとエラー画面の一覧です。`root` は、パスを持つページを置くディレクトリです。`crossbuck()` はこのパターンに一致するファイルだけを変換し、ブラウザ向けのコードからハンドラとそこからしか使われないコードを取り除きます。パターンと `root` はこのファイルにだけ書き、`server.ts` と `client.ts` は同じものをimportします。
 
 `server.ts` は、`fetch` を持つオブジェクトをdefault exportします。Bun、Deno、Cloudflare Workersがそのまま動かせる形です。ミドルウェア、静的ファイルの配信、実行環境ごとの設定は、`app.fetch` を包んでここに書きます。
 

@@ -1,4 +1,4 @@
 import { hydrate } from "crossbuck/client"
-import { pages } from "./pages"
+import { pages, root } from "./pages"
 
-hydrate(pages)
+hydrate(pages, { root })

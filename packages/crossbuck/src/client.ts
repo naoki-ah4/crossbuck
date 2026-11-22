@@ -240,20 +240,27 @@ const HydrationRoot = ({ onHydrated }: { onHydrated: () => void }) => {
   return createElement(Root)
 }
 
+export type HydrateOptions = {
+  /** パスを持つページを置くディレクトリ。createAppのrootと同じものを渡す */
+  root: string
+}
+
 /** ページをハイドレートし、最初の描画が確定したら解決する */
-export const hydrate = async <M>(pages: PageLoaders<M>): Promise<void> => {
+export const hydrate = async <M>(pages: PageLoaders<M>, { root }: HydrateOptions): Promise<void> => {
   const pageLoaders = new Map(Object.entries(pages))
-  const findPage = createRouter([...pageLoaders.keys()].filter(isRouteKey).map((key) => createRoute(key, key)))
+  const findPage = createRouter(
+    [...pageLoaders.keys()].filter((key) => isRouteKey(key, root)).map((key) => createRoute(key, root, key)),
+  )
   runtime.loadView = (pageData, url) => loadViewFrom(pageLoaders, pageData, url)
   runtime.hasPage = (pathname) => findPage(pathname) !== undefined
-  const root = document.getElementById(rootElementId)
-  if (!root) {
+  const rootElement = document.getElementById(rootElementId)
+  if (!rootElement) {
     throw new Error(`#${rootElementId} was not found`)
   }
   viewStore.set(await runtime.loadView(readInitialPageData(), location.href))
   history.scrollRestoration = "manual"
   window.addEventListener("popstate", (event) => void handlePopState(event))
   await new Promise<void>((resolve) => {
-    hydrateRoot(root, createElement(HydrationRoot, { onHydrated: resolve }))
+    hydrateRoot(rootElement, createElement(HydrationRoot, { onHydrated: resolve }))
   })
 }

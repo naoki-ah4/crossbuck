@@ -1,47 +1,131 @@
-import { describe, expect, test } from "vitest"
-import { json, redirect, type HandlerContext } from "../src/index.js"
+import { afterEach, describe, expect, test, vi } from "vitest"
+import { json, redirect, type HandlerContext, type HttpMethod } from "../src/index.js"
 import { createTestApp, page } from "./helpers.js"
 
+const echoHandler = (name: HttpMethod) => async ({ request }: HandlerContext) =>
+  json({ handler: name, method: request.method, body: await request.text() })
+
 const request = createTestApp({
+  "/pages/all-methods.tsx": page({
+    GET: echoHandler("GET"),
+    QUERY: echoHandler("QUERY"),
+    POST: echoHandler("POST"),
+    PUT: echoHandler("PUT"),
+    PATCH: echoHandler("PATCH"),
+    DELETE: echoHandler("DELETE"),
+  }),
+  "/pages/get-only.tsx": page({ GET: echoHandler("GET") }),
   "/pages/old.tsx": page({ GET: () => redirect("/new") }),
   "/pages/moved.tsx": page({ GET: () => redirect("/new", 301) }),
-  "/pages/search.tsx": page({
-    QUERY: async ({ request }: HandlerContext) => json({ method: request.method, body: await request.text() }),
+  "/pages/json/object.tsx": page({ GET: () => json({ name: "crossbuck", tags: ["react"] }) }),
+  "/pages/json/with-init.tsx": page({
+    GET: () => json({ error: "invalid" }, { status: 422, headers: { "X-Custom": "yes" } }),
   }),
+  "/pages/json/array.tsx": page({ GET: () => json([1, 2, 3]) }),
+  "/pages/json/string.tsx": page({ GET: () => json("text") }),
+  "/pages/json/null.tsx": page({ GET: () => json(null) }),
   "/pages/raw.tsx": page({
-    GET: () => new Response("raw", { status: 418, headers: { "Content-Type": "text/plain" } }),
-    POST: async ({ request }: HandlerContext) => json(await request.json(), { status: 201 }),
+    GET: () => new Response("raw", { headers: { "Content-Type": "text/plain", "X-Custom": "yes" } }),
+  }),
+  "/pages/status/[code].tsx": page({
+    GET: ({ params }: HandlerContext) => new Response(null, { status: Number(params.code) }),
+  }),
+  "/pages/throws.tsx": page({
+    GET: () => {
+      throw new Error("handler failed")
+    },
   }),
 })
 
-describe("ハンドラ", () => {
-  test("Responseはそのまま返す", async () => {
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe("ハンドラの呼び分け", () => {
+  test.each(["GET", "QUERY", "POST", "PUT", "PATCH", "DELETE"] as const)(
+    "%s のリクエストは同じ名前のハンドラが受ける",
+    async (method) => {
+      const response = await request("/all-methods", { method })
+      expect(await response.json()).toEqual({ handler: method, method, body: "" })
+    },
+  )
+
+  test("QUERYのリクエストはGETではなくQUERYのハンドラがボディごと受け取る", async () => {
+    const body = JSON.stringify({ keyword: "crossbuck", limit: 10 })
+    const response = await request("/all-methods", {
+      method: "QUERY",
+      headers: { "Content-Type": "application/json" },
+      body,
+    })
+    expect(await response.json()).toEqual({ handler: "QUERY", method: "QUERY", body })
+  })
+})
+
+describe("ハンドラが返したResponse", () => {
+  test("ステータス、ヘッダー、本文をそのまま返す", async () => {
     const response = await request("/raw")
-    expect(response.status).toBe(418)
+    expect(response.status).toBe(200)
+    expect(response.headers.get("X-Custom")).toBe("yes")
     expect(await response.text()).toBe("raw")
   })
 
-  test("redirect()は省略すると303、指定すればそのステータスを使う", async () => {
+  test.each([400, 404, 500, 503])("ハンドラが返した %d をそのまま返す", async (status) => {
+    expect((await request(`/status/${status}`)).status).toBe(status)
+  })
+
+  test("redirect()はステータスを省略すると303を返す", async () => {
     const response = await request("/old")
     expect(response.status).toBe(303)
     expect(response.headers.get("Location")).toBe("/new")
-    expect((await request("/moved")).status).toBe(301)
   })
 
-  test("HTTPメソッドと同じ名前のハンドラを呼ぶ", async () => {
-    const response = await request("/raw", { method: "POST", body: JSON.stringify({ name: "crossbuck" }) })
-    expect(response.status).toBe(201)
-    expect(await response.json()).toEqual({ name: "crossbuck" })
+  test("redirect()はステータスを指定すればそれを返す", async () => {
+    const response = await request("/moved")
+    expect(response.status).toBe(301)
+    expect(response.headers.get("Location")).toBe("/new")
   })
 
-  test("QUERYメソッドはボディを受け取れる", async () => {
-    const response = await request("/search", { method: "QUERY", body: "keyword" })
-    expect(await response.json()).toEqual({ method: "QUERY", body: "keyword" })
+  test("json()はJSONの本文とContent-Type: application/jsonを200で返す", async () => {
+    const response = await request("/json/object")
+    expect(response.status).toBe(200)
+    expect(response.headers.get("Content-Type")).toBe("application/json")
+    expect(await response.text()).toBe('{"name":"crossbuck","tags":["react"]}')
   })
 
-  test("ハンドラのないメソッドは405", async () => {
-    expect((await request("/search")).status).toBe(405)
-    expect((await request("/raw", { method: "DELETE" })).status).toBe(405)
-    expect((await request("/raw", { method: "OPTIONS" })).status).toBe(405)
+  test("json()は第2引数のstatusとheadersを使う", async () => {
+    const response = await request("/json/with-init")
+    expect(response.status).toBe(422)
+    expect(response.headers.get("X-Custom")).toBe("yes")
+    expect(response.headers.get("Content-Type")).toBe("application/json")
+    expect(await response.json()).toEqual({ error: "invalid" })
+  })
+
+  test.each([
+    ["/json/array", "[1,2,3]"],
+    ["/json/string", '"text"'],
+    ["/json/null", "null"],
+  ])("json()はオブジェクト以外もJSONにする: %s", async (path, body) => {
+    expect(await (await request(path)).text()).toBe(body)
+  })
+})
+
+describe("Crossbuckが返すエラー", () => {
+  test("ページがなければ404", async () => {
+    expect((await request("/nope")).status).toBe(404)
+  })
+
+  test.each(["QUERY", "POST", "DELETE", "OPTIONS"])("ハンドラのない %s は405", async (method) => {
+    expect((await request("/get-only", { method })).status).toBe(405)
+  })
+
+  test("パーセントエンコードが壊れたURLは400", async () => {
+    expect((await request("/status/%E0")).status).toBe(400)
+  })
+
+  test("ハンドラが例外を投げたら500を返し、エラーをログに出す", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    const response = await request("/throws")
+    expect(response.status).toBe(500)
+    expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ message: "handler failed" }))
   })
 })

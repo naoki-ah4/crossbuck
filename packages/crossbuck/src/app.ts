@@ -33,12 +33,25 @@ const toPageData = <M>(key: string, page: M, result: RenderResult): PageData => 
   return { page: key, component, layout, props: result.props }
 }
 
+const isDecodablePath = (pathname: string): boolean => {
+  try {
+    decodeURI(pathname)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export const createApp = <M>(pages: PageLoaders<M>): App => {
   const routes = Object.entries(pages).map(([key, load]) => createRoute(pageKeyToPathname(key), { key, load }))
   const findPage = createRouter(routes)
 
-  const fetch = async (request: Request): Promise<Response> => {
-    const match = findPage(new URL(request.url).pathname)
+  const handle = async (request: Request): Promise<Response> => {
+    const { pathname } = new URL(request.url)
+    if (!isDecodablePath(pathname)) {
+      return new Response("Bad Request", { status: 400 })
+    }
+    const match = findPage(pathname)
     if (!match) {
       return new Response("Not Found", { status: 404 })
     }
@@ -55,6 +68,15 @@ export const createApp = <M>(pages: PageLoaders<M>): App => {
     return request.headers.has(navigationHeader)
       ? renderToNavigationResponse(result, pageData)
       : renderToResponse(result, pageData)
+  }
+
+  const fetch = async (request: Request): Promise<Response> => {
+    try {
+      return await handle(request)
+    } catch (error) {
+      console.error(error)
+      return new Response("Internal Server Error", { status: 500 })
+    }
   }
 
   return { fetch }

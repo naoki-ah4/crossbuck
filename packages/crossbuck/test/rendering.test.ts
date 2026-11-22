@@ -1,6 +1,6 @@
 import { createElement, type ReactNode } from "react"
-import { describe, expect, test } from "vitest"
-import { render } from "../src/index.js"
+import { afterEach, describe, expect, test, vi } from "vitest"
+import { render, type HandlerContext } from "../src/index.js"
 import { createTestApp, page } from "./helpers.js"
 
 const MainLayout = ({ children }: { children: ReactNode }) => createElement("main", null, children)
@@ -15,6 +15,10 @@ const request = createTestApp({
     GET: () => render(HomePage, { message: "created" }, { status: 201, headers: { "X-Custom": "yes" } }),
     __crossbuckComponents: { HomePage },
   }),
+  "/pages/status/[code].tsx": page({
+    GET: ({ params }: HandlerContext) => render(HomePage, { message: "error" }, { status: Number(params.code) }),
+    __crossbuckComponents: { HomePage },
+  }),
   "/pages/unregistered.tsx": page({
     GET: () => render(HomePage, { message: "" }),
   }),
@@ -22,6 +26,10 @@ const request = createTestApp({
     GET: () => render(HomePage, { message: "" }, { layout: MainLayout }),
     __crossbuckComponents: { HomePage },
   }),
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
 })
 
 describe("render()の描画", () => {
@@ -51,8 +59,21 @@ describe("render()の描画", () => {
     expect(response.headers.get("X-Custom")).toBe("yes")
   })
 
-  test("ブラウザで特定できないコンポーネントやレイアウトはエラーにする", async () => {
-    await expect(request("/unregistered")).rejects.toThrow("/pages/unregistered.tsx")
-    await expect(request("/unregistered-layout")).rejects.toThrow("レイアウト")
+  test.each([404, 422, 500, 503])("render()のstatusに %d を指定すれば、そのステータスでHTMLを返す", async (status) => {
+    const response = await request(`/status/${status}`)
+    expect(response.status).toBe(status)
+    expect(await response.text()).toContain("<h1>error</h1>")
+  })
+
+  test("ブラウザで特定できないコンポーネントは500にし、ページの場所をログに出す", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    expect((await request("/unregistered")).status).toBe(500)
+    expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("/pages/unregistered.tsx") }))
+  })
+
+  test("ブラウザで特定できないレイアウトは500にし、レイアウトだとログに出す", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    expect((await request("/unregistered-layout")).status).toBe(500)
+    expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("レイアウト") }))
   })
 })

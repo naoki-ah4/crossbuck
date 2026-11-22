@@ -99,6 +99,9 @@ const matchRoute = <T>(route: Route<T>, requestSegments: readonly string[]): Rou
     if (segment.kind === "catchAll") {
       params[segment.name] = requestSegments.slice(index).join("/")
     } else if (segment.kind === "dynamic") {
+      if (requestSegment === "") {
+        return undefined
+      }
       params[segment.name] = requestSegment
     } else if (segment.value !== requestSegment) {
       return undefined
@@ -112,9 +115,6 @@ export const createRouter = <T>(routes: readonly Route<T>[]) => {
   const routesInPriorityOrder = routes.toSorted(compareRoutes)
   return (pathname: string): RouteMatch<T> | undefined => {
     const requestSegments = toRequestSegments(pathname)
-    if (requestSegments.includes("")) {
-      return undefined
-    }
     for (const route of routesInPriorityOrder) {
       const match = matchRoute(route, requestSegments)
       if (match) {

@@ -86,8 +86,28 @@ describe("URLの細かい形", () => {
     expect((await request("/USERS/42")).status).toBe(404)
   })
 
-  test("連続したスラッシュは空のセグメントとして扱い、どのページにも一致しない", async () => {
+  test("連続したスラッシュは詰めずに、空のセグメントとして照合する", async () => {
     expect((await request("/users//42")).status).toBe(404)
+  })
+})
+
+describe("空のセグメント", () => {
+  const requestEmpty = createTestApp(
+    echoPages(["/pages/users/[id]/posts.tsx", "/pages/docs/[...slug].tsx", "/pages/[...rest].tsx"]),
+  )
+  const emptyRouteOf = async (path: string) => (await requestEmpty(path)).json()
+
+  test("[id]は空のセグメントに一致しない", async () => {
+    expect((await emptyRouteOf("/users//posts")).name).toBe("[...rest]")
+    expect(await emptyRouteOf("/users/1/posts")).toEqual({ name: "users/[id]/posts", params: { id: "1" } })
+  })
+
+  test.each([
+    ["/docs/a//b", "a//b"],
+    ["/docs//b", "/b"],
+    ["/docs/a//", "a/"],
+  ])("[...slug]は空のセグメントも含めて一致する: %s", async (path, slug) => {
+    expect(await emptyRouteOf(path)).toEqual({ name: "docs/[...slug]", params: { slug } })
   })
 })
 

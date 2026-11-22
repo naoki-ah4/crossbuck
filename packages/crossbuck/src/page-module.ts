@@ -10,11 +10,28 @@ export const pageDataElementId = "__crossbuck"
 
 export const rootElementId = "root"
 
+export const navigationHeader = "X-Crossbuck-Navigation"
+
 export type PageData = {
   page: string
   component: string
   layout: string | undefined
   props: object
+}
+
+export const parsePageData = <T>(data: T): PageData | undefined => {
+  if (typeof data !== "object" || data === null) {
+    return undefined
+  }
+  if (!("page" in data) || !("component" in data) || !("props" in data)) {
+    return undefined
+  }
+  const { page, component, props } = data
+  if (typeof page !== "string" || typeof component !== "string" || typeof props !== "object" || props === null) {
+    return undefined
+  }
+  const layout = "layout" in data && typeof data.layout === "string" ? data.layout : undefined
+  return { page, component, layout, props }
 }
 
 export const isHttpMethod = (method: string): method is HttpMethod =>

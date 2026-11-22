@@ -1,5 +1,5 @@
-import { renderToResponse } from "./html.js"
-import { findComponentName, findExportedFunction, isHttpMethod, type PageData } from "./page-module.js"
+import { renderToNavigationResponse, renderToResponse } from "./html.js"
+import { findComponentName, findExportedFunction, isHttpMethod, navigationHeader, type PageData } from "./page-module.js"
 import type { RenderResult } from "./render.js"
 import { createRoute, createRouter, pageKeyToPathname } from "./routes.js"
 
@@ -48,9 +48,13 @@ export const createApp = <M>(pages: PageLoaders<M>): App => {
       return new Response("Method Not Allowed", { status: 405 })
     }
     const result = await handler({ request, params: match.params })
-    return result instanceof Response
-      ? result
-      : renderToResponse(result, toPageData(match.value.key, page, result))
+    if (result instanceof Response) {
+      return result
+    }
+    const pageData = toPageData(match.value.key, page, result)
+    return request.headers.has(navigationHeader)
+      ? renderToNavigationResponse(result, pageData)
+      : renderToResponse(result, pageData)
   }
 
   return { fetch }

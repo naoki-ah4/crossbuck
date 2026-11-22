@@ -1,28 +1,74 @@
-import { createElement } from "react"
+import { createElement, useSyncExternalStore, type ComponentProps, type ComponentType, type MouseEvent } from "react"
+import { flushSync } from "react-dom"
 import { hydrateRoot } from "react-dom/client"
-import { findComponent, pageDataElementId, rootElementId, type PageData } from "./page-module.js"
 import type { PageLoaders } from "./app.js"
+import {
+  findComponent,
+  navigationHeader,
+  pageDataElementId,
+  parsePageData,
+  rootElementId,
+  type PageData,
+} from "./page-module.js"
+import { createRoute, createRouter, pageKeyToPathname } from "./routes.js"
 
-const readPageData = (): PageData => {
-  const text = document.getElementById(pageDataElementId)?.textContent
-  if (!text) {
-    throw new Error(`#${pageDataElementId} が見つかりません`)
-  }
-  const data = JSON.parse(text)
-  if (typeof data.page !== "string" || typeof data.component !== "string" || typeof data.props !== "object") {
-    throw new Error(`#${pageDataElementId} の内容が正しくありません`)
-  }
+type View = {
+  pageData: PageData
+  component: ComponentType<object>
+  layout: ComponentType<object> | undefined
+  pageInstanceKey: string
+}
+
+type HistoryState = {
+  scrollY: number
+}
+
+type NavigateOptions = {
+  replace?: boolean
+}
+
+const createViewStore = () => {
+  const state: { view: View | undefined; listeners: Set<() => void> } = { view: undefined, listeners: new Set() }
   return {
-    page: data.page,
-    component: data.component,
-    layout: typeof data.layout === "string" ? data.layout : undefined,
-    props: data.props,
+    get: () => state.view,
+    set: (view: View) => {
+      state.view = view
+      for (const listener of state.listeners) {
+        listener()
+      }
+    },
+    subscribe: (listener: () => void) => {
+      state.listeners.add(listener)
+      return () => state.listeners.delete(listener)
+    },
   }
 }
 
-export const hydrate = async <M>(pages: PageLoaders<M>): Promise<void> => {
-  const pageData = readPageData()
-  const load = new Map(Object.entries(pages)).get(pageData.page)
+const viewStore = createViewStore()
+
+type Runtime = {
+  loadView: ((pageData: PageData, url: string) => Promise<View>) | undefined
+  hasPage: (pathname: string) => boolean
+  latestNavigationId: number
+}
+
+const runtime: Runtime = {
+  loadView: undefined,
+  hasPage: () => false,
+  latestNavigationId: 0,
+}
+
+const toPageInstanceKey = (url: string): string => {
+  const { pathname, search } = new URL(url, location.href)
+  return pathname + search
+}
+
+const loadViewFrom = async <M>(
+  pages: ReadonlyMap<string, () => Promise<M>>,
+  pageData: PageData,
+  url: string,
+): Promise<View> => {
+  const load = pages.get(pageData.page)
   if (!load) {
     throw new Error(`${pageData.page} が client.ts の import.meta.glob に含まれていません`)
   }
@@ -35,10 +81,163 @@ export const hydrate = async <M>(pages: PageLoaders<M>): Promise<void> => {
   if (pageData.layout && !layout) {
     throw new Error(`${pageData.page} に ${pageData.layout} が見つかりません`)
   }
+  return { pageData, component, layout, pageInstanceKey: toPageInstanceKey(url) }
+}
+
+const Root = () => {
+  const view = useSyncExternalStore(viewStore.subscribe, viewStore.get, viewStore.get)
+  if (!view) {
+    return null
+  }
+  const element = createElement(view.component, { key: view.pageInstanceKey, ...view.pageData.props })
+  return view.layout ? createElement(view.layout, null, element) : element
+}
+
+const readInitialPageData = (): PageData => {
+  const text = document.getElementById(pageDataElementId)?.textContent
+  const pageData = text ? parsePageData(JSON.parse(text)) : undefined
+  if (!pageData) {
+    throw new Error(`#${pageDataElementId} の内容が正しくありません`)
+  }
+  return pageData
+}
+
+type NavigationResult =
+  | { kind: "page"; view: View; url: string }
+  | { kind: "document"; html: string; url: string }
+  | { kind: "reload" }
+
+type NavigationSteps = {
+  commitHistory: (finalUrl: string) => void
+  reload: () => void
+  scrollY: number
+}
+
+const requestNavigation = async (url: string): Promise<NavigationResult> => {
+  if (!runtime.hasPage(new URL(url, location.href).pathname)) {
+    return { kind: "reload" }
+  }
+  const response = await fetch(url, { headers: { [navigationHeader]: "1" } })
+  if (response.headers.has(navigationHeader)) {
+    const pageData = parsePageData(await response.json())
+    const view = pageData ? await runtime.loadView?.(pageData, response.url) : undefined
+    return view ? { kind: "page", view, url: response.url } : { kind: "reload" }
+  }
+  if (response.headers.get("Content-Type")?.startsWith("text/html")) {
+    return { kind: "document", html: await response.text(), url: response.url }
+  }
+  return { kind: "reload" }
+}
+
+const replaceDocument = (html: string) => {
+  document.open()
+  document.write(html)
+  document.close()
+  window.addEventListener("popstate", () => location.reload())
+}
+
+const runNavigation = async (url: string, { commitHistory, reload, scrollY }: NavigationSteps): Promise<void> => {
+  const navigationId = ++runtime.latestNavigationId
+  const result = await requestNavigation(url)
+  if (navigationId !== runtime.latestNavigationId) {
+    return
+  }
+  if (result.kind === "reload") {
+    reload()
+    return
+  }
+  commitHistory(result.url)
+  if (result.kind === "document") {
+    replaceDocument(result.html)
+    return
+  }
+  flushSync(() => viewStore.set(result.view))
+  window.scrollTo(0, scrollY)
+}
+
+const rememberScrollPosition = () => {
+  const state: HistoryState = { scrollY: window.scrollY }
+  history.replaceState(state, "")
+}
+
+export const navigate = async (url: string, { replace = false }: NavigateOptions = {}): Promise<void> => {
+  if (!viewStore.get()) {
+    location.assign(url)
+    return
+  }
+  rememberScrollPosition()
+  await runNavigation(url, {
+    commitHistory: (finalUrl) => {
+      const state: HistoryState = { scrollY: 0 }
+      if (replace) {
+        history.replaceState(state, "", finalUrl)
+      } else {
+        history.pushState(state, "", finalUrl)
+      }
+    },
+    reload: () => location.assign(url),
+    scrollY: 0,
+  })
+}
+
+const readScrollY = <T>(state: T): number =>
+  typeof state === "object" && state !== null && "scrollY" in state && typeof state.scrollY === "number"
+    ? state.scrollY
+    : 0
+
+const handlePopState = (event: PopStateEvent) =>
+  runNavigation(location.href, {
+    commitHistory: () => undefined,
+    reload: () => location.reload(),
+    scrollY: readScrollY(event.state),
+  })
+
+const isPlainLeftClick = (event: MouseEvent<HTMLAnchorElement>): boolean =>
+  !event.defaultPrevented &&
+  event.button === 0 &&
+  !event.metaKey &&
+  !event.ctrlKey &&
+  !event.shiftKey &&
+  !event.altKey
+
+const isSameDocumentHashLink = (url: URL): boolean =>
+  url.hash !== "" && url.pathname === location.pathname && url.search === location.search
+
+const shouldNavigate = (event: MouseEvent<HTMLAnchorElement>, props: ComponentProps<"a">): boolean => {
+  if (!isPlainLeftClick(event) || (props.target && props.target !== "_self") || props.download !== undefined) {
+    return false
+  }
+  const url = new URL(event.currentTarget.href)
+  return url.origin === location.origin && !isSameDocumentHashLink(url)
+}
+
+export type LinkProps = ComponentProps<"a"> & {
+  href: string
+}
+
+export const Link = ({ onClick, ...props }: LinkProps) =>
+  createElement("a", {
+    ...props,
+    onClick: (event: MouseEvent<HTMLAnchorElement>) => {
+      onClick?.(event)
+      if (shouldNavigate(event, props)) {
+        event.preventDefault()
+        void navigate(event.currentTarget.href)
+      }
+    },
+  })
+
+export const hydrate = async <M>(pages: PageLoaders<M>): Promise<void> => {
+  const pageLoaders = new Map(Object.entries(pages))
+  const findPage = createRouter([...pageLoaders.keys()].map((key) => createRoute(pageKeyToPathname(key), key)))
+  runtime.loadView = (pageData, url) => loadViewFrom(pageLoaders, pageData, url)
+  runtime.hasPage = (pathname) => findPage(pathname) !== undefined
   const root = document.getElementById(rootElementId)
   if (!root) {
     throw new Error(`#${rootElementId} が見つかりません`)
   }
-  const element = createElement(component, pageData.props)
-  hydrateRoot(root, layout ? createElement(layout, null, element) : element)
+  viewStore.set(await runtime.loadView(readInitialPageData(), location.href))
+  history.scrollRestoration = "manual"
+  window.addEventListener("popstate", (event) => void handlePopState(event))
+  hydrateRoot(root, createElement(Root))
 }

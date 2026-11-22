@@ -1,7 +1,7 @@
 import { createElement } from "react"
 import { renderToReadableStream } from "react-dom/server"
 import { clientEntryTags } from "virtual:crossbuck/document"
-import { pageDataElementId, rootElementId, type PageData } from "./page-module.js"
+import { navigationHeader, pageDataElementId, rootElementId, type PageData } from "./page-module.js"
 import type { RenderResult } from "./render.js"
 
 const serializePageData = (pageData: PageData): string => JSON.stringify(pageData).replaceAll("<", "\\u003c")
@@ -35,5 +35,14 @@ export const renderToResponse = async (result: RenderResult, pageData: PageData)
   if (!responseHeaders.has("Content-Type")) {
     responseHeaders.set("Content-Type", "text/html; charset=utf-8")
   }
+  responseHeaders.append("Vary", navigationHeader)
   return new Response(wrapStream(documentHead(pageData), body), { status, headers: responseHeaders })
+}
+
+export const renderToNavigationResponse = (result: RenderResult, pageData: PageData): Response => {
+  const { status = 200, headers } = result.options
+  const responseHeaders = new Headers(headers)
+  responseHeaders.set(navigationHeader, "1")
+  responseHeaders.append("Vary", navigationHeader)
+  return Response.json(pageData, { status, headers: responseHeaders })
 }

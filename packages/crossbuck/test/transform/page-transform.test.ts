@@ -1,9 +1,20 @@
+import { parseSync } from "vite"
 import { describe, expect, test } from "vitest"
 import { transformPageModule } from "../../src/page-transform.js"
 
 const pageId = "/project/pages/example.js"
 
-const toClient = (code: string) => transformPageModule(pageId, code, "client")
+const syntaxErrorsOf = (code: string) => parseSync(pageId, code, { lang: "js" }).errors.map((error) => error.message)
+
+const transformWithValidSyntax = (code: string, environment: "server" | "client") => {
+  const result = transformPageModule(pageId, code, environment)
+  expect(syntaxErrorsOf(result)).toEqual([])
+  return result
+}
+
+const toClient = (code: string) => transformWithValidSyntax(code, "client")
+
+const toServer = (code: string) => transformWithValidSyntax(code, "server")
 
 describe("サーバー向けの変換", () => {
   test("render()に渡したコンポーネントとレイアウトをexportに足し、ハンドラは残す", () => {
@@ -13,7 +24,7 @@ import { MainLayout } from "../layouts/main";
 export const GET = () => render(Page, {}, { layout: MainLayout });
 const Page = () => null;
 `
-    const result = transformPageModule(pageId, code, "server")
+    const result = toServer(code)
     expect(result).toContain("export const GET")
     expect(result).toContain("export const __crossbuckComponents = { Page, MainLayout };")
   })
@@ -24,7 +35,7 @@ import { render as show } from "crossbuck";
 export const GET = () => show(Page, {});
 const Page = () => null;
 `
-    expect(transformPageModule(pageId, code, "server")).toContain("export const __crossbuckComponents = { Page };")
+    expect(toServer(code)).toContain("export const __crossbuckComponents = { Page };")
   })
 })
 

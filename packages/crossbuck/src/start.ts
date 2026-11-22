@@ -1,10 +1,10 @@
 import { openAsBlob } from "node:fs"
 import { stat } from "node:fs/promises"
-import { createServer } from "node:http"
+import { createServer, type Server } from "node:http"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
 import { getRequestListener } from "@hono/node-server"
-import { clientOutDir, serverOutDir } from "./vite-plugin.js"
+import { defaultOutDir, outputDirectories } from "./vite-plugin.js"
 
 type ServerEntry = {
   default: {
@@ -48,20 +48,33 @@ const serveStaticFile = async (filePath: string, pathname: string): Promise<Resp
   return new Response(await openAsBlob(filePath), { headers })
 }
 
-export const startServer = async ({ port }: StartOptions): Promise<void> => {
-  const root = process.cwd()
-  const clientDirectory = path.join(root, clientOutDir)
-  const entryUrl = pathToFileURL(path.join(root, serverOutDir, "index.js")).href
-  const entry: ServerEntry = await import(entryUrl)
+export type ProductionServerOptions = {
+  root?: string
+  outDir?: string
+}
+
+export const createProductionServer = async ({
+  root = process.cwd(),
+  outDir = defaultOutDir,
+}: ProductionServerOptions = {}): Promise<Server> => {
+  const directories = outputDirectories(path.resolve(root, outDir))
+  const entry: ServerEntry = await import(pathToFileURL(path.join(directories.server, "index.js")).href)
 
   const listener = getRequestListener(async (request) => {
     const { pathname } = new URL(request.url)
     const staticFile =
-      request.method === "GET" || request.method === "HEAD" ? await findStaticFile(clientDirectory, pathname) : undefined
+      request.method === "GET" || request.method === "HEAD"
+        ? await findStaticFile(directories.client, pathname)
+        : undefined
     return staticFile ? serveStaticFile(staticFile, pathname) : entry.default.fetch(request)
   })
 
-  createServer(listener).listen(port, () => {
+  return createServer(listener)
+}
+
+export const startServer = async ({ port }: StartOptions): Promise<void> => {
+  const server = await createProductionServer()
+  server.listen(port, () => {
     console.log(`http://localhost:${port}`)
   })
 }

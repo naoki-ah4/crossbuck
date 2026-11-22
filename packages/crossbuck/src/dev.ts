@@ -1,6 +1,6 @@
 import { createServer as createHttpServer } from "node:http"
 import { getRequestListener } from "@hono/node-server"
-import { createServer as createViteServer, isRunnableDevEnvironment } from "vite"
+import { createServer as createViteServer, isRunnableDevEnvironment, type ViteDevServer } from "vite"
 import { crossbuck } from "./vite-plugin.js"
 
 type ServerEntry = {
@@ -9,18 +9,29 @@ type ServerEntry = {
   }
 }
 
-export type DevOptions = {
-  port: number
+export type DevServer = {
+  vite: ViteDevServer
+  fetch: (request: Request) => Promise<Response>
+  close: () => Promise<void>
 }
 
-export const startDevServer = async ({ port }: DevOptions): Promise<void> => {
-  const vite = await createViteServer({ plugins: [crossbuck()], server: { middlewareMode: true }, appType: "custom" })
+export type CreateDevServerOptions = {
+  root?: string
+}
+
+export const createDevServer = async ({ root = process.cwd() }: CreateDevServerOptions = {}): Promise<DevServer> => {
+  const vite = await createViteServer({
+    root,
+    plugins: [crossbuck()],
+    server: { middlewareMode: true },
+    appType: "custom",
+  })
   const ssr = vite.environments.ssr
   if (!ssr || !isRunnableDevEnvironment(ssr)) {
     throw new Error("Vite's ssr environment cannot run modules")
   }
 
-  const listener = getRequestListener(async (request) => {
+  const fetch = async (request: Request): Promise<Response> => {
     try {
       const entry = await ssr.runner.import<ServerEntry>("/server.ts")
       return await entry.default.fetch(request)
@@ -31,10 +42,20 @@ export const startDevServer = async ({ port }: DevOptions): Promise<void> => {
       console.error(error)
       return new Response("Internal Server Error", { status: 500 })
     }
-  })
+  }
 
-  vite.middlewares.use((incoming, outgoing) => listener(incoming, outgoing))
-  createHttpServer(vite.middlewares).listen(port, () => {
+  return { vite, fetch, close: () => vite.close() }
+}
+
+export type DevOptions = {
+  port: number
+}
+
+export const startDevServer = async ({ port }: DevOptions): Promise<void> => {
+  const devServer = await createDevServer()
+  const listener = getRequestListener(devServer.fetch)
+  devServer.vite.middlewares.use((incoming, outgoing) => listener(incoming, outgoing))
+  createHttpServer(devServer.vite.middlewares).listen(port, () => {
     console.log(`http://localhost:${port}`)
   })
 }

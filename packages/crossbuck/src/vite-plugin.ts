@@ -8,13 +8,26 @@ const resolvedDocumentModuleId = `\0${documentModuleId}`
 
 export const clientEntryFile = "client.ts"
 export const serverEntryFile = "server.ts"
-export const clientOutDir = "dist/client"
-export const serverOutDir = "dist/server"
+export const defaultOutDir = "dist"
+
+export type OutputDirectories = {
+  client: string
+  server: string
+}
+
+export const outputDirectories = (outDir: string): OutputDirectories => ({
+  client: path.join(outDir, "client"),
+  server: path.join(outDir, "server"),
+})
+
+export type CrossbuckPluginOptions = {
+  outDir?: string
+}
 
 const devClientEntryTags = `<script type="module" src="/@vite/client"></script><script type="module" src="/${clientEntryFile}"></script>`
 
-const readClientManifest = async (root: string): Promise<Manifest> => {
-  const manifestPath = path.join(root, clientOutDir, ".vite/manifest.json")
+const readClientManifest = async (clientDirectory: string): Promise<Manifest> => {
+  const manifestPath = path.join(clientDirectory, ".vite/manifest.json")
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"))
   if (typeof manifest !== "object" || manifest === null) {
     throw new Error(`Failed to read ${manifestPath}`)
@@ -35,7 +48,8 @@ const buildClientEntryTags = (manifest: Manifest, base: string): string => {
   return [...styles, ...preloads, `<script type="module" src="${base}${entry.file}"></script>`].join("")
 }
 
-export const crossbuck = (): Plugin => {
+export const crossbuck = ({ outDir = defaultOutDir }: CrossbuckPluginOptions = {}): Plugin => {
+  const directories = outputDirectories(outDir)
   const resolved = { root: "", base: "/", command: "serve" }
   return {
     name: "crossbuck",
@@ -44,15 +58,16 @@ export const crossbuck = (): Plugin => {
       environments: {
         client: {
           build: {
-            outDir: clientOutDir,
+            outDir: directories.client,
             manifest: true,
             rolldownOptions: { input: clientEntryFile },
           },
         },
         ssr: {
-          define: command === "build" ? { "process.env.NODE_ENV": JSON.stringify("production") } : {},
+          define:
+            command === "build" ? { "process.env.NODE_ENV": JSON.stringify(process.env.NODE_ENV ?? "production") } : {},
           build: {
-            outDir: serverOutDir,
+            outDir: directories.server,
             rolldownOptions: { input: { index: serverEntryFile } },
           },
         },
@@ -70,7 +85,7 @@ export const crossbuck = (): Plugin => {
       }
       const tags =
         resolved.command === "build"
-          ? buildClientEntryTags(await readClientManifest(resolved.root), resolved.base)
+          ? buildClientEntryTags(await readClientManifest(path.resolve(resolved.root, directories.client)), resolved.base)
           : devClientEntryTags
       return `export const clientEntryTags = ${JSON.stringify(tags)}`
     },

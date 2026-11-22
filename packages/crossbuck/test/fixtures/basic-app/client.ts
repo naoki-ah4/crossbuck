@@ -1,3 +1,4 @@
 import { hydrate } from "crossbuck/client"
+import { pages } from "./pages"
 
-hydrate(import.meta.glob("/pages/**/*.tsx"))
+hydrate(pages)

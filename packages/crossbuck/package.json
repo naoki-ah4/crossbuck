@@ -11,6 +11,10 @@
     "./client": {
       "types": "./dist/client.d.ts",
       "default": "./dist/client.js"
+    },
+    "./vite": {
+      "types": "./dist/vite-plugin.d.ts",
+      "default": "./dist/vite-plugin.js"
     }
   },
   "bin": {
@@ -28,7 +32,8 @@
   "dependencies": {
     "@hono/node-server": "^2.1.11",
     "@oxc-project/types": "0.156.0",
-    "oxc-walker": "1.1.1"
+    "oxc-walker": "1.1.1",
+    "picomatch": "^4.0.7"
   },
   "peerDependencies": {
     "react": "^19.0.0",
@@ -36,6 +41,7 @@
     "vite": "^8.0.0"
   },
   "devDependencies": {
+    "@types/picomatch": "^4.0.3",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitest/browser-playwright": "^5.1.1",

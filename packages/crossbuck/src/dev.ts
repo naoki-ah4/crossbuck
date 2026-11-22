@@ -1,7 +1,7 @@
 import { createServer as createHttpServer } from "node:http"
 import { getRequestListener } from "@hono/node-server"
 import { createServer as createViteServer, isRunnableDevEnvironment, type ViteDevServer } from "vite"
-import { crossbuck } from "./vite-plugin.js"
+import { assertCrossbuckPlugin } from "./vite-plugin.js"
 
 type ServerEntry = {
   default: {
@@ -20,12 +20,8 @@ export type CreateDevServerOptions = {
 }
 
 export const createDevServer = async ({ root = process.cwd() }: CreateDevServerOptions = {}): Promise<DevServer> => {
-  const vite = await createViteServer({
-    root,
-    plugins: [crossbuck()],
-    server: { middlewareMode: true },
-    appType: "custom",
-  })
+  const vite = await createViteServer({ root, server: { middlewareMode: true }, appType: "custom" })
+  assertCrossbuckPlugin(vite.config)
   const ssr = vite.environments.ssr
   if (!ssr || !isRunnableDevEnvironment(ssr)) {
     throw new Error("Vite's ssr environment cannot run modules")

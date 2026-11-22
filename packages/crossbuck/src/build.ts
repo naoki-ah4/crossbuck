@@ -1,5 +1,5 @@
 import { createBuilder } from "vite"
-import { crossbuck, defaultOutDir } from "./vite-plugin.js"
+import { assertCrossbuckPlugin, defaultOutDir } from "./vite-plugin.js"
 
 export type BuildOptions = {
   root?: string
@@ -7,7 +7,8 @@ export type BuildOptions = {
 }
 
 export const runBuild = async ({ root = process.cwd(), outDir = defaultOutDir }: BuildOptions = {}): Promise<void> => {
-  const builder = await createBuilder({ root, plugins: [crossbuck({ outDir })] })
+  const builder = await createBuilder({ root, build: { outDir } })
+  assertCrossbuckPlugin(builder.config)
   const { client, ssr } = builder.environments
   if (!client || !ssr) {
     throw new Error("Vite's client and ssr environments were not found")

@@ -56,6 +56,19 @@ describe("crossbuck dev", () => {
     expect(Object.values(shape.imports).flat()).not.toContain("findUserName")
   })
 
+  test("pages/の外のエラー画面も、ブラウザ向けにハンドラとサーバー専用のimportを取り除く", async () => {
+    const shape = moduleShape(await transformForClient("/errors/error.tsx"))
+    expect(shape.exports).toEqual([])
+    expect(shape.components).toEqual(["ErrorPage"])
+    expect(Object.keys(shape.imports).filter((source) => source.includes("lib/users"))).toEqual([])
+  })
+
+  test("どのページにも一致しなければ、errorに指定したエラー画面を404で表示する", async () => {
+    const response = await request("/nope")
+    expect(response.status).toBe(404)
+    expect(parseHtml(await response.text()).querySelector("h1")?.textContent).toBe("error 404")
+  })
+
   test("サーバー向けのページにはハンドラを残し、コンポーネントを登録する", async () => {
     const ssr = server.current?.vite.environments.ssr
     if (!ssr || !isRunnableDevEnvironment(ssr)) {

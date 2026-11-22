@@ -6,5 +6,5 @@
     "moduleResolution": "Bundler",
     "types": ["node", "vite/client"]
   },
-  "include": ["server.ts", "client.ts", "pages", "layouts"]
+  "include": ["vite.config.ts", "pages.ts", "server.ts", "client.ts", "pages", "layouts"]
 }

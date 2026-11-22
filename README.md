@@ -124,13 +124,14 @@ import { Link } from "crossbuck/client"
 
 ### エラー画面
 
-エラー画面は、`createApp` の `error` で指定します。エラー画面のファイルは `pages/` の外に置き、2つの `import.meta.glob` に含めます。`pages/` 内のファイルだけがURLになるので、エラー画面のファイルはURLになりません。
+エラー画面は、`createApp` の `error` で指定します。エラー画面のファイルは `pages/` の外に置き、`pages.ts` の `import.meta.glob` に含めます。`pages/` 内のファイルだけがURLになるので、エラー画面のファイルはURLになりません。
 
 ```ts
+// pages.ts
+export const pages = import.meta.glob(["/pages/**/*.tsx", "/errors/*.tsx"])
+
 // server.ts
-const app = createApp(import.meta.glob(["/pages/**/*.tsx", "/errors/*.tsx"]), {
-  error: "/errors/error.tsx",
-})
+const app = createApp(pages, { error: "/errors/error.tsx" })
 ```
 
 ```tsx
@@ -147,13 +148,29 @@ export const GET = ({ status, error }) => {
 
 ### サーバーとブラウザの入口
 
-プロジェクトの直下に `server.ts` と `client.ts` を置きます。どちらも `create-crossbuck` が作ります。
+プロジェクトの直下に `vite.config.ts`、`pages.ts`、`server.ts`、`client.ts` を置きます。どれも `create-crossbuck` が作ります。
+
+```ts
+// vite.config.ts
+import { crossbuck } from "crossbuck/vite"
+import { defineConfig } from "vite"
+
+export default defineConfig({
+  plugins: [crossbuck({ pages: "./pages.ts" })],
+})
+```
+
+```ts
+// pages.ts
+export const pages = import.meta.glob("/pages/**/*.tsx")
+```
 
 ```ts
 // server.ts
 import { createApp } from "crossbuck"
+import { pages } from "./pages"
 
-const app = createApp(import.meta.glob("/pages/**/*.tsx"))
+const app = createApp(pages)
 
 export default { fetch: app.fetch }
 ```
@@ -161,9 +178,12 @@ export default { fetch: app.fetch }
 ```ts
 // client.ts
 import { hydrate } from "crossbuck/client"
+import { pages } from "./pages"
 
-hydrate(import.meta.glob("/pages/**/*.tsx"))
+hydrate(pages)
 ```
+
+`pages.ts` の `import.meta.glob` が、ページとエラー画面の一覧です。`crossbuck()` はこのパターンに一致するファイルだけを変換し、ブラウザ向けのコードからハンドラとそこからしか使われないコードを取り除きます。パターンはこのファイルにだけ書き、`server.ts` と `client.ts` は同じ一覧をimportします。
 
 `server.ts` は、`fetch` を持つオブジェクトをdefault exportします。Bun、Deno、Cloudflare Workersがそのまま動かせる形です。ミドルウェア、静的ファイルの配信、実行環境ごとの設定は、`app.fetch` を包んでここに書きます。
 
@@ -176,7 +196,7 @@ export default {
 
 `client.ts` は、ブラウザで最初に読み込まれるファイルです。グローバルなCSSの読み込みや、ブラウザだけで行う初期化もここに書きます。
 
-2つの `import.meta.glob` には同じパターンを書きます。`eager: true` を付けなければページごとに別のファイルに分かれ、ブラウザは開いたページの分だけを読み込みます。
+`import.meta.glob` に `eager: true` を付けなければページごとに別のファイルに分かれ、ブラウザは開いたページの分だけを読み込みます。
 
 ### ビルドの出力
 

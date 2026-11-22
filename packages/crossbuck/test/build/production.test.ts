@@ -82,10 +82,26 @@ describe("crossbuck build", () => {
     expect([...document.querySelectorAll('[src*="manifest"], [href*="manifest"]')]).toEqual([])
   })
 
+  test("crossbuckをimportしていないページでも、ハンドラをブラウザ向けのファイルに含めない", async () => {
+    const contents = await clientAssetContents()
+    expect(contents.some((content) => content.includes("<title>plain</title>"))).toBe(false)
+  })
+
   test("ブラウザ向けのファイルにサーバー専用のコードを含めない", async () => {
     const contents = await clientAssetContents()
     expect(contents).not.toEqual([])
     expect(contents.some((content) => content.includes("SERVER_ONLY_USERS_MODULE"))).toBe(false)
+  })
+
+  test("どのページにも一致しなければ、errorに指定したエラー画面を404で表示する", async () => {
+    const response = await request("/nope")
+    expect(response.status).toBe(404)
+    expect(parseHtml(await response.text()).querySelector("h1")?.textContent).toBe("error 404")
+  })
+
+  test("エラー画面のモジュールもブラウザ向けに出力する", async () => {
+    const manifest = await readClientManifest()
+    expect(manifest["errors/error.tsx"]?.file).toBeDefined()
   })
 
   test("遷移のリクエストにはページデータのJSONを返し、リダイレクトはそのまま返す", async () => {

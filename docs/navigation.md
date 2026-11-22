@@ -25,12 +25,12 @@ await navigate("/users/1")
 await navigate("/login", { replace: true })
 ```
 
-| 引数 | 型 | 必須 |
-|---|---|:---:|
-| `url` | `string` | ✅ |
-| `options.replace` | `boolean` | |
+| 引数 | 型 | 必須 | デフォルト |
+|---|---|:---:|---|
+| `url` | `string` | ✅ | |
+| `options.replace` | `boolean` | | `false` |
 
-`replace` は、**省略すると `false`** です。`true` にすると、履歴を積まずに今のエントリーを置き換えます。
+`replace` を `true` にすると、履歴を積まずに今のエントリーを置き換えます。
 
 ## その他
 

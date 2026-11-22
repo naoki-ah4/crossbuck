@@ -145,7 +145,7 @@ export const GET = ({ status, cause }) => {
 
 `error` を指定しなければ、Crossbuckが用意した簡単なエラー画面を表示します。devでは、500のときにスタックトレースも表示します。
 
-### サーバーとブラウザの入口
+### サーバーとブラウザのエントリーポイント
 
 プロジェクトの直下に `vite.config.ts`、`pages.ts`、`server.ts`、`client.ts` を置きます。どれも `create-crossbuck` が作ります。
 

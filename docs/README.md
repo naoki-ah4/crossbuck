@@ -1,6 +1,6 @@
 # Crossbuck ドキュメント
 
-Crossbuckの使い方と、細かい挙動をまとめたドキュメントです。全体の考え方は、リポジトリ直下の [README](../README.md) を読んでください。
+Crossbuckの使い方と、細かい挙動をまとめたドキュメントです。全体の考え方はリポジトリ直下の [README](../README.md) を読んでください。
 
 1. [はじめに](./getting-started.md)
 2. [インストール](./installation.md)

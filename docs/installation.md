@@ -17,7 +17,7 @@ npm install crossbuck react react-dom
 npm install -D vite typescript @types/react @types/react-dom
 ```
 
-`crossbuck` は、`react`、`react-dom`、`vite` をpeerDependenciesとして使います。
+`crossbuck` は `react`、`react-dom`、`vite` をpeerDependenciesとして使います。
 
 ### 2. package.json
 
@@ -38,7 +38,7 @@ npm install -D vite typescript @types/react @types/react-dom
 
 ### 3. ページの一覧を書く
 
-ページ(と、使うならエラー画面)を `import.meta.glob` で読み込むファイルを1つ作ります。ファイルの名前と場所は自由です。
+ページと、使うならエラー画面を `import.meta.glob` で読み込むファイルを1つ作ります。ファイルの名前と場所は自由です。
 
 ```ts
 // pages.ts
@@ -46,7 +46,7 @@ export const root = "/pages"
 export const pages = import.meta.glob("/pages/**/*.tsx")
 ```
 
-`import.meta.glob` のパターンはこのファイルにだけ書き、サーバーとブラウザの入口はここからimportします。パターンには次の制限があります。
+`import.meta.glob` のパターンはこのファイルにだけ書き、サーバーとブラウザのエントリーポイントはここからimportします。パターンには次の制限があります。
 
 - 文字列のリテラルか、文字列のリテラルの配列で書きます。変数は使えません
 - `/`(rootから)、`./`、`../`(このファイルのあるディレクトリから)のどれかで始めます
@@ -56,7 +56,7 @@ export const pages = import.meta.glob("/pages/**/*.tsx")
 
 ルートパスに対応するディレクトリを `root` に指定してください。
 
-### 4. サーバーの入口を書く
+### 4. サーバーのエントリーポイントを書く
 
 ```ts
 // server.ts
@@ -70,7 +70,7 @@ export default { fetch: app.fetch }
 
 `fetch` を持つオブジェクトをdefault exportします。ミドルウェアや静的ファイルの配信は、`app.fetch` を包んでここに書きます。
 
-### 5. ブラウザの入口を書く
+### 5. ブラウザのエントリーポイントを書く
 
 ```ts
 // client.ts
@@ -102,9 +102,9 @@ export default defineConfig({
 })
 ```
 
-- `pages`: ページの一覧のファイル。`crossbuck()` は、このファイルの `import.meta.glob` のパターンに一致するファイルだけを変換し、ブラウザ向けのコードからハンドラを取り除きます。devでこのファイルを書き換えると、パターンを読み直してブラウザを再読み込みします
-- `server`: サーバーの入口。`crossbuck build` は、ここからサーバー向けの出力を作ります
-- `client`: ブラウザの入口。HTMLは、ここを読み込む `<script>` を含みます
+- `pages`: ページの一覧のファイル。`crossbuck()` はこのファイルの `import.meta.glob` のパターンに一致するファイルだけを変換し、ブラウザ向けのコードからハンドラを取り除きます。devでこのファイルを書き換えると、パターンを読み直してブラウザを再読み込みします
+- `server`: サーバーのエントリーポイント。`crossbuck build` はここからサーバー向けの出力を作ります
+- `client`: ブラウザのエントリーポイント。HTMLはここを読み込む `<script>` を含みます
 
 `crossbuck dev` と `crossbuck build` は、このプラグインが入っていなければエラーで止まります。
 
@@ -124,7 +124,7 @@ export default defineConfig({
 }
 ```
 
-`import.meta.glob` と `import.meta.env` の型は、`vite/client` にあります。
+`import.meta.glob` と `import.meta.env` の型は `vite/client` にあります。
 
 ### 8. 最初のページを書いて起動する
 

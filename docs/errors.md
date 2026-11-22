@@ -2,7 +2,7 @@
 
 ## エラー画面を指定する
 
-エラー画面は、`createApp` の `error` で指定します。
+エラー画面は `createApp` の `error` で指定します。
 
 ```ts
 // pages.ts
@@ -30,7 +30,7 @@ hydrate(pages, { root })
 
 ## エラー画面のファイル
 
-エラー画面は、ページと同じように `GET` をexportし、`render()` を返します。
+エラー画面はページと同じように `GET` をexportし、`render()` を返します。
 
 ```tsx
 // errors/error.tsx
@@ -73,7 +73,7 @@ export const GET = async ({ params }) => {
 
 ## errorを指定しないとき
 
-`error` を指定しなければ、Crossbuckが用意した簡単なエラー画面を表示します。devでは、500のときにスタックトレースも表示します。
+`error` を指定しなければ、Crossbuckが用意した簡単なエラー画面を表示します。devでは500のときにスタックトレースも表示します。
 
 エラー画面の中で例外が起きたときも、Crossbuckのエラー画面を500で表示します。
 

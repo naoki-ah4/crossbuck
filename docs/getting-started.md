@@ -28,7 +28,7 @@ export const GET = () => render(HomePage, { message: "Hello, Crossbuck!" })
 const HomePage = ({ message }: { message: string }) => <h1>{message}</h1>
 ```
 
-`GET` が、このページへのGETリクエストを受けるハンドラです。`render()` で、描画するコンポーネントとpropsを返します。ファイルを保存すると、ブラウザに反映されます。
+`GET` がこのページへのGETリクエストを受けるハンドラです。`render()` で、描画するコンポーネントとpropsを返します。ファイルを保存すると、ブラウザに反映されます。
 
 ## 3. ページを足す
 
@@ -43,7 +43,7 @@ export const GET = () => render(AboutPage, {})
 const AboutPage = () => <h1>About</h1>
 ```
 
-`pages/` 内のファイルの場所が、そのままパスになります。
+`pages/` 内のファイルの場所がそのままパスになります。
 
 ## 4. パスから値を受け取る
 
@@ -58,7 +58,7 @@ export const GET = ({ params }: { params: Record<string, string> }) => render(He
 const HelloPage = ({ name }: { name: string }) => <h1>Hello, {name}!</h1>
 ```
 
-`/hello/alice` を開くと `Hello, alice!`、`/hello/bob` を開くと `Hello, bob!` と表示されます。データベースからの読み込みのように、サーバーでしかできない処理もハンドラに書けます。ハンドラは、ブラウザ向けのコードには含まれません。
+`/hello/alice` を開くと `Hello, alice!`、`/hello/bob` を開くと `Hello, bob!` と表示されます。データベースからの読み込みのように、サーバーでしかできない処理もハンドラに書けます。ハンドラはブラウザ向けのコードには含まれません。
 
 ## 5. ページを行き来する
 

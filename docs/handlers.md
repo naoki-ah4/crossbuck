@@ -16,7 +16,7 @@ export const POST = async ({ request, params }) => {
 }
 ```
 
-使えるメソッドは `GET`、`QUERY`、`POST`、`PUT`、`PATCH`、`DELETE`、`HEAD (実装予定)`、`OPTIONS (実装予定)` です。
+使えるメソッドは `GET`、`QUERY`、`POST`、`PUT`、`PATCH`、`DELETE`、`HEAD`(実装予定)、`OPTIONS`(実装予定)です。
 
 ### ALL
 
@@ -24,7 +24,7 @@ export const POST = async ({ request, params }) => {
 
 ### HEAD(実装予定)
 
-`HEAD` をexportできます。exportしていなければ `GET`として扱い、本文を破棄したレスポンスを返します。
+`HEAD` をexportできます。exportしていなければ `GET` として扱い、本文を破棄したレスポンスを返します。
 
 ### OPTIONS(実装予定)
 
@@ -43,7 +43,7 @@ export const POST = async ({ request, params }) => {
 |---|---|
 | `render(Component, props, options)` | ページを描画します。[rendering.md](./rendering.md) |
 | `Response` | そのまま返します |
-| `error(status)`(実装予定) | エラー画面を、そのステータスで表示します。[errors.md](./errors.md) |
+| `error(status)`(実装予定) | エラー画面をそのステータスで表示します。[errors.md](./errors.md) |
 
 `Response` を作る補助関数があります。
 

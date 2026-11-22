@@ -7,7 +7,7 @@
 ```
 dist/
 ├─ client/   # ブラウザ向けのファイル。サイトのルートから配信する
-└─ server/   # サーバー。index.js が入口
+└─ server/   # サーバー。index.js がエントリーポイント
 ```
 
 ### NODE_ENV
@@ -23,9 +23,9 @@ npm run build
 npm start -- --port 3000
 ```
 
-`crossbuck start` は、`dist/client/` の静的ファイルを配信し、それ以外のリクエストを `dist/server/index.js` の `fetch` に渡します。
+`crossbuck start` は `dist/client/` の静的ファイルを配信し、それ以外のリクエストを `dist/server/index.js` の `fetch` に渡します。
 
-- `/assets/` 以下のファイルには、`Cache-Control: public, max-age=31536000, immutable` を付けます
+- `/assets/` 以下のファイルには `Cache-Control: public, max-age=31536000, immutable` を付けます
 - `.vite/` 以下は配信しません
 
 ## Bun

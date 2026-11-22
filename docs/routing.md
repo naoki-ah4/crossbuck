@@ -65,4 +65,4 @@ export const GET = ({ params }) => {
 
 末尾の `/` は無視します。`/users/` は `/users` と同じです。
 
-`/` で分けたセグメントごとにデコードしてから、ページのパスと比べます。`params` にも、デコードした値が入ります。`/users/john%20doe` なら `params.id` は `"john doe"` です。
+`/` で分けたセグメントごとにデコードしてから、ページのパスと比べます。`params` にもデコードした値が入ります。`/users/john%20doe` なら `params.id` は `"john doe"` です。

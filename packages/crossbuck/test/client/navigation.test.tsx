@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest"
 import { navigate } from "../../src/client.js"
 import { json, redirect, render, type HandlerContext } from "../../src/index.js"
 import { page } from "../helpers/app.js"
-import { createClientTest, settle } from "../helpers/client.js"
+import { createClientTest } from "../helpers/client.js"
 
 const Counter = ({ name }: { name: string }) => {
   const [count, setCount] = useState(0)
@@ -198,7 +198,6 @@ describe("戻ると進む", () => {
     history.back()
     await vi.waitFor(() => expect(heading()).toBe("user 1"))
     expect(location.pathname).toBe("/users/1")
-    await settle()
     expect(navigationRequests()).toEqual(["/users/2", "/users/1"])
   })
 
@@ -210,7 +209,6 @@ describe("戻ると進む", () => {
     history.forward()
     await vi.waitFor(() => expect(heading()).toBe("user 2"))
     expect(location.pathname).toBe("/users/2")
-    await settle()
     expect(navigationRequests()).toEqual(["/users/2", "/users/1", "/users/2"])
   })
 })

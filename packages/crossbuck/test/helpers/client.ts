@@ -66,7 +66,6 @@ export const createClientTest = (pages: PageLoaders<object>) => {
   const open = async (path: string, clientPages: PageLoaders<object> = pages): Promise<void> => {
     await loadServerHtml(path)
     await hydrate(clientPages)
-    await settle()
   }
 
   const navigationRequests = () =>
@@ -78,6 +77,3 @@ export const createClientTest = (pages: PageLoaders<object>) => {
 
   return { open, loadServerHtml, navigationRequests, requests }
 }
-
-/** Reactの処理とfetchが終わるのを待つ */
-export const settle = () => new Promise((resolve) => setTimeout(resolve, 20))

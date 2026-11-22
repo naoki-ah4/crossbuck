@@ -1,4 +1,4 @@
-import { createElement, useSyncExternalStore, type ComponentProps, type ComponentType, type MouseEvent } from "react"
+import { createElement, useEffect, useSyncExternalStore, type ComponentProps, type ComponentType, type MouseEvent } from "react"
 import { flushSync } from "react-dom"
 import { hydrateRoot } from "react-dom/client"
 import type { PageLoaders } from "./app.js"
@@ -235,6 +235,12 @@ export const Link = ({ onClick, ...props }: LinkProps) =>
     },
   })
 
+const HydrationRoot = ({ onHydrated }: { onHydrated: () => void }) => {
+  useEffect(() => onHydrated(), [onHydrated])
+  return createElement(Root)
+}
+
+/** ページをハイドレートし、最初の描画が確定したら解決する */
 export const hydrate = async <M>(pages: PageLoaders<M>): Promise<void> => {
   const pageLoaders = new Map(Object.entries(pages))
   const findPage = createRouter([...pageLoaders.keys()].map((key) => createRoute(key, key)))
@@ -247,5 +253,7 @@ export const hydrate = async <M>(pages: PageLoaders<M>): Promise<void> => {
   viewStore.set(await runtime.loadView(readInitialPageData(), location.href))
   history.scrollRestoration = "manual"
   window.addEventListener("popstate", (event) => void handlePopState(event))
-  hydrateRoot(root, createElement(Root))
+  await new Promise<void>((resolve) => {
+    hydrateRoot(root, createElement(HydrationRoot, { onHydrated: resolve }))
+  })
 }

@@ -1,4 +1,4 @@
-import { createApp, type PageLoaders } from "../src/index.js"
+import { createApp, type PageLoaders } from "../../src/index.js"
 
 export const createTestApp = (pages: PageLoaders<object>) => {
   const app = createApp(pages)

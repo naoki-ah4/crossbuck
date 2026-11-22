@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { transformPageModule } from "../src/page-transform.js"
+import { transformPageModule } from "../../src/page-transform.js"
 
 const pageId = "/project/pages/example.js"
 

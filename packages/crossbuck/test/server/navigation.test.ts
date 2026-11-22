@@ -1,7 +1,7 @@
 import { createElement, type ReactNode } from "react"
 import { describe, expect, test } from "vitest"
-import { redirect, render, type HandlerContext } from "../src/index.js"
-import { createTestApp, page } from "./helpers.js"
+import { redirect, render, type HandlerContext } from "../../src/index.js"
+import { createTestApp, page } from "../helpers/app.js"
 
 const MainLayout = ({ children }: { children: ReactNode }) => createElement("main", null, children)
 const UserPage = ({ id }: { id: string }) => createElement("p", null, id)

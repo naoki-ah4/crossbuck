@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest"
-import { json, type HandlerContext, type PageLoaders } from "../src/index.js"
-import { createTestApp, page } from "./helpers.js"
+import { json, type HandlerContext, type PageLoaders } from "../../src/index.js"
+import { createTestApp, page } from "../helpers/app.js"
 
 const echoRoute = (name: string) => page({ GET: ({ params }: HandlerContext) => json({ name, params }) })
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, vi } from "vitest"
-import { hydrate } from "../../src/client.js"
-import { createApp, type PageLoaders } from "../../src/index.js"
+import { hydrate } from "crossbuck/client"
+import { createApp, type PageLoaders } from "crossbuck"
 
 type RegisteredListener = {
   type: string

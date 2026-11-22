@@ -1,6 +1,6 @@
 import { createElement, type ReactNode } from "react"
 import { describe, expect, test } from "vitest"
-import { redirect, render, type HandlerContext } from "../../src/index.js"
+import { redirect, render, type HandlerContext } from "crossbuck"
 import { createTestApp, page } from "../helpers/app.js"
 
 const MainLayout = ({ children }: { children: ReactNode }) => createElement("main", null, children)
@@ -10,7 +10,7 @@ const request = createTestApp({
   "/pages/users/[id].tsx": page({
     GET: ({ params }: HandlerContext) =>
       params.id === "me" ? redirect("/users/1") : render(UserPage, { id: params.id ?? "" }, { layout: MainLayout, status: 202 }),
-    __crossbuckComponents: { UserPage, MainLayout },
+    components: { UserPage, MainLayout },
   }),
   "/pages/raw.tsx": page({
     GET: () => new Response("raw body", { status: 418, headers: { "Content-Type": "text/plain", "X-Custom": "yes" } }),

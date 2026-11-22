@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react"
 import { afterEach, describe, expect, test, vi } from "vitest"
-import { navigate } from "../../src/client.js"
-import { json, redirect, render, type HandlerContext } from "../../src/index.js"
+import { navigate } from "crossbuck/client"
+import { json, redirect, render, type HandlerContext } from "crossbuck"
 import { page } from "../helpers/app.js"
 import { createClientTest } from "../helpers/client.js"
 
@@ -41,18 +41,18 @@ const { open, navigationRequests, requests } = createClientTest({
   "/pages/users/[id].tsx": page({
     GET: ({ params }: HandlerContext) =>
       params.id === "me" ? redirect("/users/1") : render(UserPage, { id: params.id ?? "" }, { layout: MainLayout }),
-    __crossbuckComponents: { UserPage, MainLayout },
+    components: { UserPage, MainLayout },
   }),
   "/pages/other.tsx": page({
     GET: () => render(OtherPage, {}),
-    __crossbuckComponents: { OtherPage },
+    components: { OtherPage },
   }),
   "/pages/slow/[id].tsx": page({
     GET: async ({ params }: HandlerContext) => {
       await waitForRelease(params.id ?? "")
       return render(UserPage, { id: `slow ${params.id}` }, { layout: MainLayout })
     },
-    __crossbuckComponents: { UserPage, MainLayout },
+    components: { UserPage, MainLayout },
   }),
   "/pages/api.tsx": page({ GET: () => json({ ok: true }) }),
   "/pages/plain.tsx": page({

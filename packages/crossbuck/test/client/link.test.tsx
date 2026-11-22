@@ -1,7 +1,7 @@
 import type { MouseEvent, ReactNode } from "react"
 import { describe, expect, test, vi } from "vitest"
-import { Link } from "../../src/client.js"
-import { render } from "../../src/index.js"
+import { Link } from "crossbuck/client"
+import { render } from "crossbuck"
 import { page } from "../helpers/app.js"
 import { createClientTest } from "../helpers/client.js"
 
@@ -37,11 +37,11 @@ const LinksPage = ({ label }: { label: string }): ReactNode => (
 const { open, navigationRequests, requests } = createClientTest({
   "/pages/index.tsx": page({
     GET: () => render(LinksPage, { label: "index" }),
-    __crossbuckComponents: { LinksPage },
+    components: { LinksPage },
   }),
   "/pages/next.tsx": page({
     GET: () => render(LinksPage, { label: "next" }),
-    __crossbuckComponents: { LinksPage },
+    components: { LinksPage },
   }),
 })
 

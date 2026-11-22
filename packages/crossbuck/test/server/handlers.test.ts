@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest"
-import { json, redirect, type HandlerContext, type HttpMethod } from "../../src/index.js"
+import { json, redirect, type HandlerContext, type HttpMethod } from "crossbuck"
 import { createTestApp, page } from "../helpers/app.js"
 
 const echoHandler = (name: HttpMethod) => async ({ request }: HandlerContext) =>

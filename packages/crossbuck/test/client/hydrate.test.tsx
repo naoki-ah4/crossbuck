@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react"
 import { describe, expect, test, vi } from "vitest"
-import { hydrate } from "../../src/client.js"
-import { render } from "../../src/index.js"
+import { hydrate } from "crossbuck/client"
+import { render } from "crossbuck"
 import { page } from "../helpers/app.js"
 import { createClientTest } from "../helpers/client.js"
 
@@ -19,7 +19,7 @@ const CounterPage = ({ label }: { label: string }) => {
 const pages = {
   "/pages/index.tsx": page({
     GET: () => render(CounterPage, { label: "<count>" }, { layout: MainLayout }),
-    __crossbuckComponents: { CounterPage, MainLayout },
+    components: { CounterPage, MainLayout },
   }),
 }
 
@@ -64,12 +64,12 @@ describe("hydrate", () => {
   })
 
   test("ページにページのコンポーネントが見つからなければエラーにする", async () => {
-    const pagesWithoutPage = { "/pages/index.tsx": page({ __crossbuckComponents: { MainLayout } }) }
+    const pagesWithoutPage = { "/pages/index.tsx": page({ components: { MainLayout } }) }
     await expect(open("/", pagesWithoutPage)).rejects.toThrow("Component CounterPage was not found in /pages/index.tsx")
   })
 
   test("ページにレイアウトが見つからなければエラーにする", async () => {
-    const pagesWithoutLayout = { "/pages/index.tsx": page({ __crossbuckComponents: { CounterPage } }) }
+    const pagesWithoutLayout = { "/pages/index.tsx": page({ components: { CounterPage } }) }
     await expect(open("/", pagesWithoutLayout)).rejects.toThrow("Layout MainLayout was not found in /pages/index.tsx")
   })
 })

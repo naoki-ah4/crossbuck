@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest"
-import { navigate } from "../../src/client.js"
-import { render, type HandlerContext } from "../../src/index.js"
+import { navigate } from "crossbuck/client"
+import { render, type HandlerContext } from "crossbuck"
 import { page } from "../helpers/app.js"
 import { createClientTest } from "../helpers/client.js"
 
@@ -14,7 +14,7 @@ const TallPage = ({ id }: { id: string }) => (
 const { open } = createClientTest({
   "/pages/tall/[id].tsx": page({
     GET: ({ params }: HandlerContext) => render(TallPage, { id: params.id ?? "" }),
-    __crossbuckComponents: { TallPage },
+    components: { TallPage },
   }),
 })
 

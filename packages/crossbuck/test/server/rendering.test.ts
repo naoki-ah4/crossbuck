@@ -1,6 +1,6 @@
 import { createElement, type ReactNode } from "react"
 import { afterEach, describe, expect, test, vi } from "vitest"
-import { render, type HandlerContext } from "../../src/index.js"
+import { render, type HandlerContext } from "crossbuck"
 import { createTestApp, page } from "../helpers/app.js"
 
 const MainLayout = ({ children }: { children: ReactNode }) => createElement("main", null, children)
@@ -9,22 +9,22 @@ const HomePage = ({ message }: { message: string }) => createElement("h1", null,
 const request = createTestApp({
   "/pages/index.tsx": page({
     GET: () => render(HomePage, { message: "<hello>" }, { layout: MainLayout }),
-    __crossbuckComponents: { HomePage, MainLayout },
+    components: { HomePage, MainLayout },
   }),
   "/pages/created.tsx": page({
     GET: () => render(HomePage, { message: "created" }, { status: 201, headers: { "X-Custom": "yes" } }),
-    __crossbuckComponents: { HomePage },
+    components: { HomePage },
   }),
   "/pages/status/[code].tsx": page({
     GET: ({ params }: HandlerContext) => render(HomePage, { message: "error" }, { status: Number(params.code) }),
-    __crossbuckComponents: { HomePage },
+    components: { HomePage },
   }),
   "/pages/unregistered.tsx": page({
     GET: () => render(HomePage, { message: "" }),
   }),
   "/pages/unregistered-layout.tsx": page({
     GET: () => render(HomePage, { message: "" }, { layout: MainLayout }),
-    __crossbuckComponents: { HomePage },
+    components: { HomePage },
   }),
 })
 

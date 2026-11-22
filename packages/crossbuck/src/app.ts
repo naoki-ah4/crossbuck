@@ -1,3 +1,4 @@
+import { builtInErrorResponse, toError, type ErrorStatus } from "./error-page.js"
 import { renderToNavigationResponse, renderToResponse } from "./html.js"
 import {
   allMethodsHandlerName,
@@ -7,7 +8,7 @@ import {
   navigationHeader,
   type PageData,
 } from "./page-module.js"
-import type { RenderResult } from "./render.js"
+import type { NotFoundResult, RenderResult } from "./render.js"
 import { createRoute, createRouter, isRouteKey } from "./routes.js"
 
 export type HandlerContext = {
@@ -15,11 +16,23 @@ export type HandlerContext = {
   params: Record<string, string>
 }
 
-export type HandlerResult = RenderResult | Response
+export type ErrorHandlerContext = HandlerContext & {
+  status: ErrorStatus
+  error: Error | undefined
+}
+
+export type HandlerResult = RenderResult | Response | NotFoundResult
 
 export type Handler = (context: HandlerContext) => HandlerResult | Promise<HandlerResult>
 
+export type ErrorHandler = (context: ErrorHandlerContext) => HandlerResult | Promise<HandlerResult>
+
 export type PageLoaders<M> = Record<string, () => Promise<M>>
+
+export type AppOptions = {
+  /** エラー画面のモジュールのキー */
+  error?: string
+}
 
 export type App = {
   fetch: (request: Request) => Promise<Response>
@@ -28,6 +41,9 @@ export type App = {
 const findHandler = <M>(page: M, method: string): Handler | undefined =>
   (isHttpMethod(method) ? findExportedFunction(page, method) : undefined) ??
   findExportedFunction(page, allMethodsHandlerName)
+
+const isNotFound = (result: HandlerResult): result is NotFoundResult =>
+  !(result instanceof Response) && result.kind === "notFound"
 
 const toPageData = <M>(key: string, page: M, result: RenderResult): PageData => {
   const component = findComponentName(page, result.component)
@@ -50,42 +66,77 @@ const isDecodablePath = (pathname: string): boolean => {
   }
 }
 
-export const createApp = <M>(pages: PageLoaders<M>): App => {
-  const routes = Object.entries(pages)
-    .filter(([key]) => isRouteKey(key))
-    .map(([key, load]) => createRoute(key, { key, load }))
+const respond = <M>(request: Request, key: string, page: M, result: RenderResult | Response): Response | Promise<Response> => {
+  if (result instanceof Response) {
+    return result
+  }
+  const pageData = toPageData(key, page, result)
+  return request.headers.has(navigationHeader)
+    ? renderToNavigationResponse(result, pageData)
+    : renderToResponse(result, pageData)
+}
+
+export const createApp = <M>(pages: PageLoaders<M>, options: AppOptions = {}): App => {
+  const loaders = new Map(Object.entries(pages))
+  const errorPageKey = options.error
+  if (errorPageKey !== undefined && !loaders.has(errorPageKey)) {
+    throw new Error(`The error page ${errorPageKey} is not included in the pages passed to createApp`)
+  }
+  const routes = [...loaders].filter(([key]) => isRouteKey(key)).map(([key, load]) => createRoute(key, { key, load }))
   const findPage = createRouter(routes)
+
+  const renderErrorPage = async (request: Request, status: ErrorStatus, error: Error | undefined): Promise<Response> => {
+    const load = errorPageKey === undefined ? undefined : loaders.get(errorPageKey)
+    if (errorPageKey === undefined || !load) {
+      return builtInErrorResponse(status, error)
+    }
+    try {
+      const page = await load()
+      const handler = findExportedFunction(page, "GET")
+      if (!handler) {
+        throw new Error(`The error page ${errorPageKey} does not export GET`)
+      }
+      const context: ErrorHandlerContext = { request, params: {}, status, error }
+      const result: HandlerResult = await handler(context)
+      if (isNotFound(result)) {
+        return builtInErrorResponse(status, error)
+      }
+      const resultWithStatus =
+        result instanceof Response ? result : { ...result, options: { status, ...result.options } }
+      return await respond(request, errorPageKey, page, resultWithStatus)
+    } catch (errorPageError) {
+      console.error(errorPageError)
+      return builtInErrorResponse(500, error ?? toError(errorPageError))
+    }
+  }
 
   const handle = async (request: Request): Promise<Response> => {
     const { pathname } = new URL(request.url)
     if (!isDecodablePath(pathname)) {
-      return new Response("Bad Request", { status: 400 })
+      return renderErrorPage(request, 400, undefined)
     }
     const match = findPage(pathname)
     if (!match) {
-      return new Response("Not Found", { status: 404 })
+      return renderErrorPage(request, 404, undefined)
     }
     const page = await match.value.load()
     const handler = findHandler(page, request.method)
     if (!handler) {
-      return new Response("Method Not Allowed", { status: 405 })
+      return renderErrorPage(request, 405, undefined)
     }
     const result = await handler({ request, params: match.params })
-    if (result instanceof Response) {
-      return result
+    if (isNotFound(result)) {
+      return renderErrorPage(request, 404, undefined)
     }
-    const pageData = toPageData(match.value.key, page, result)
-    return request.headers.has(navigationHeader)
-      ? renderToNavigationResponse(result, pageData)
-      : renderToResponse(result, pageData)
+    return await respond(request, match.value.key, page, result)
   }
 
   const fetch = async (request: Request): Promise<Response> => {
     try {
       return await handle(request)
-    } catch (error) {
-      console.error(error)
-      return new Response("Internal Server Error", { status: 500 })
+    } catch (thrown) {
+      console.error(thrown)
+      return renderErrorPage(request, 500, toError(thrown))
     }
   }
 

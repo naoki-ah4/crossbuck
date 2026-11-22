@@ -16,6 +16,10 @@ export type RenderResult = {
   readonly options: RenderOptions
 }
 
+export type NotFoundResult = {
+  readonly kind: "notFound"
+}
+
 export type RedirectStatus = 301 | 302 | 303 | 307 | 308
 
 export const render = <P extends object>(
@@ -28,3 +32,5 @@ export const redirect = (location: string, status: RedirectStatus = 303): Respon
   new Response(null, { status, headers: { Location: location } })
 
 export const json = <T>(data: T, init?: ResponseInit): Response => Response.json(data, init)
+
+export const notFound = (): NotFoundResult => ({ kind: "notFound" })

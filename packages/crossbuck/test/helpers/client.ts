@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, vi } from "vitest"
 import { hydrate } from "crossbuck/client"
-import { createApp, type PageLoaders } from "crossbuck"
+import { createApp, type AppOptions, type PageLoaders } from "crossbuck"
 
 type RegisteredListener = {
   type: string
@@ -15,8 +15,8 @@ const isRedirect = (response: Response): boolean =>
 const toUrl = (input: string | URL | Request): string => (input instanceof Request ? input.url : String(input))
 
 /** pagesから作ったapp.fetchをサーバーの代わりにし、ブラウザと同じようにリダイレクトをたどるfetchを各テストに用意する */
-export const createClientTest = (pages: PageLoaders<object>) => {
-  const app = createApp(pages)
+export const createClientTest = (pages: PageLoaders<object>, options?: AppOptions) => {
+  const app = createApp(pages, options)
   const state: { requests: Request[]; listeners: RegisteredListener[] } = { requests: [], listeners: [] }
 
   const send = async (request: Request, redirectCount: number): Promise<Response> => {

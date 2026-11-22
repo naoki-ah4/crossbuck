@@ -1,7 +1,7 @@
 import { renderToNavigationResponse, renderToResponse } from "./html.js"
 import { findComponentName, findExportedFunction, isHttpMethod, navigationHeader, type PageData } from "./page-module.js"
 import type { RenderResult } from "./render.js"
-import { createRoute, createRouter, pageKeyToPathname } from "./routes.js"
+import { createRoute, createRouter } from "./routes.js"
 
 export type HandlerContext = {
   request: Request
@@ -43,7 +43,7 @@ const isDecodablePath = (pathname: string): boolean => {
 }
 
 export const createApp = <M>(pages: PageLoaders<M>): App => {
-  const routes = Object.entries(pages).map(([key, load]) => createRoute(pageKeyToPathname(key), { key, load }))
+  const routes = Object.entries(pages).map(([key, load]) => createRoute(key, { key, load }))
   const findPage = createRouter(routes)
 
   const handle = async (request: Request): Promise<Response> => {

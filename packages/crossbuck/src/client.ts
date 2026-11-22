@@ -10,7 +10,7 @@ import {
   rootElementId,
   type PageData,
 } from "./page-module.js"
-import { createRoute, createRouter, pageKeyToPathname } from "./routes.js"
+import { createRoute, createRouter } from "./routes.js"
 
 type View = {
   pageData: PageData
@@ -229,7 +229,7 @@ export const Link = ({ onClick, ...props }: LinkProps) =>
 
 export const hydrate = async <M>(pages: PageLoaders<M>): Promise<void> => {
   const pageLoaders = new Map(Object.entries(pages))
-  const findPage = createRouter([...pageLoaders.keys()].map((key) => createRoute(pageKeyToPathname(key), key)))
+  const findPage = createRouter([...pageLoaders.keys()].map((key) => createRoute(key, key)))
   runtime.loadView = (pageData, url) => loadViewFrom(pageLoaders, pageData, url)
   runtime.hasPage = (pathname) => findPage(pathname) !== undefined
   const root = document.getElementById(rootElementId)

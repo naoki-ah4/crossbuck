@@ -1,25 +1,33 @@
 import { describe, expect, test } from "vitest"
-import { json, type HandlerContext } from "../src/index.js"
+import { json, type HandlerContext, type PageLoaders } from "../src/index.js"
 import { createTestApp, page } from "./helpers.js"
 
 const echoRoute = (name: string) => page({ GET: ({ params }: HandlerContext) => json({ name, params }) })
 
-const request = createTestApp({
-  "/pages/index.tsx": echoRoute("index"),
-  "/pages/users/index.tsx": echoRoute("users/index"),
-  "/pages/users/new.tsx": echoRoute("users/new"),
-  "/pages/users/[id].tsx": echoRoute("users/[id]"),
-  "/pages/users/[id]/posts/[postId].tsx": echoRoute("users/[id]/posts/[postId]"),
-  "/pages/docs/guide.jsx": echoRoute("docs/guide"),
-})
+const echoPages = (keys: readonly string[]): PageLoaders<object> =>
+  Object.fromEntries(keys.map((key) => [key, echoRoute(key.replace(/^\/pages\//, "").replace(/\.[jt]sx?$/, ""))]))
+
+const request = createTestApp(
+  echoPages([
+    "/pages/index.tsx",
+    "/pages/about.tsx",
+    "/pages/[slug].tsx",
+    "/pages/users/index.tsx",
+    "/pages/users/new.tsx",
+    "/pages/users/[id].tsx",
+    "/pages/users/[id]/posts/[postId].tsx",
+    "/pages/docs/guide.jsx",
+    "/pages/日本語.tsx",
+  ]),
+)
 
 const routeOf = async (path: string) => (await request(path)).json()
 
 describe("ルーティング", () => {
   test.each([
     ["/", "index", {}],
+    ["/about", "about", {}],
     ["/users", "users/index", {}],
-    ["/users/", "users/index", {}],
     ["/users/42", "users/[id]", { id: "42" }],
     ["/users/42/posts/7", "users/[id]/posts/[postId]", { id: "42", postId: "7" }],
     ["/docs/guide", "docs/guide", {}],
@@ -27,16 +35,85 @@ describe("ルーティング", () => {
     expect(await routeOf(path)).toEqual({ name, params })
   })
 
-  test("静的なルートは動的なルートより優先する", async () => {
+  test.each(["/nope/deeper", "/users/42/posts", "/users/42/posts/7/comments"])(
+    "%s はどのページにも一致せず404",
+    async (path) => {
+      expect((await request(path)).status).toBe(404)
+    },
+  )
+})
+
+describe("静的なルートと動的なルート", () => {
+  test("同じ深さなら静的なルートを優先する", async () => {
     expect((await routeOf("/users/new")).name).toBe("users/new")
+    expect((await routeOf("/about")).name).toBe("about")
   })
 
-  test("paramsはデコードする", async () => {
-    expect((await routeOf("/users/%E5%A4%AA%E9%83%8E")).params).toEqual({ id: "太郎" })
+  test("トップレベルの動的なルートは、ほかに一致しないパスを受ける", async () => {
+    expect(await routeOf("/anything")).toEqual({ name: "[slug]", params: { slug: "anything" } })
   })
 
-  test("どのページにも一致しなければ404", async () => {
-    expect((await request("/nope")).status).toBe(404)
-    expect((await request("/users/42/posts")).status).toBe(404)
+  test("/ は [slug] ではなく index が受ける", async () => {
+    expect((await routeOf("/")).name).toBe("index")
+  })
+
+  test("/users/index はindex.tsxではなく [id] が受ける", async () => {
+    expect(await routeOf("/users/index")).toEqual({ name: "users/[id]", params: { id: "index" } })
+  })
+
+  test.each([
+    ["定義順が静的なルートから", ["/pages/a/[b].tsx", "/pages/[a]/b.tsx"]],
+    ["定義順が動的なルートから", ["/pages/[a]/b.tsx", "/pages/a/[b].tsx"]],
+  ])("動的なセグメントの数が同じなら、手前のセグメントが静的なルートを優先する（%s）", async (_, keys) => {
+    const requestAmbiguous = createTestApp(echoPages(keys))
+    expect(await (await requestAmbiguous("/a/b")).json()).toEqual({ name: "a/[b]", params: { b: "b" } })
+  })
+})
+
+describe("URLの細かい形", () => {
+  test.each([
+    ["末尾のスラッシュ", "/users/42/", "users/[id]", { id: "42" }],
+    ["クエリ文字列", "/users/42?tab=posts", "users/[id]", { id: "42" }],
+    ["ハッシュ", "/users/42#top", "users/[id]", { id: "42" }],
+    ["..で戻るパス", "/users/../about", "about", {}],
+  ])("%s は無視する: %s", async (_, path, name, params) => {
+    expect(await routeOf(path)).toEqual({ name, params })
+  })
+
+  test("大文字と小文字を区別する", async () => {
+    expect((await routeOf("/About")).name).toBe("[slug]")
+    expect((await request("/USERS/42")).status).toBe(404)
+  })
+
+  test("連続したスラッシュは空のセグメントとして扱い、どのページにも一致しない", async () => {
+    expect((await request("/users//42")).status).toBe(404)
+  })
+})
+
+describe("paramsのデコード", () => {
+  test.each([
+    ["日本語", "/users/%E5%A4%AA%E9%83%8E", "太郎"],
+    ["エンコードしたスラッシュは1つのセグメントのまま", "/users/a%2Fb", "a/b"],
+    ["空白", "/users/john%20doe", "john doe"],
+    ["+は空白にしない", "/users/a+b", "a+b"],
+    ["ドット", "/users/john.doe", "john.doe"],
+    ["エンコードした%", "/users/100%25", "100%"],
+  ])("%s: %s", async (_, path, id) => {
+    expect(await routeOf(path)).toEqual({ name: "users/[id]", params: { id } })
+  })
+
+  test("静的なセグメントもデコードしてから比べる", async () => {
+    expect((await routeOf("/%E6%97%A5%E6%9C%AC%E8%AA%9E")).name).toBe("日本語")
+    expect((await routeOf("/%61bout")).name).toBe("about")
+  })
+})
+
+describe("同じURLを受けるページ", () => {
+  test.each([
+    ["ファイルとindex", ["/pages/about.tsx", "/pages/about/index.tsx"]],
+    ["パラメーター名だけ違う動的なルート", ["/pages/users/[id].tsx", "/pages/users/[userId].tsx"]],
+    ["拡張子だけ違う", ["/pages/about.tsx", "/pages/about.jsx"]],
+  ])("%sはcreateAppでエラーにする", (_, keys) => {
+    expect(() => createTestApp(echoPages(keys))).toThrow(`${keys[0]} と ${keys[1]}`)
   })
 })

@@ -70,7 +70,7 @@ const loadViewFrom = async <M>(
 ): Promise<View> => {
   const load = pages.get(pageData.page)
   if (!load) {
-    throw new Error(`${pageData.page} is not included in the import.meta.glob of client.ts`)
+    throw new Error(`${pageData.page} is not included in the pages passed to hydrate()`)
   }
   const page = await load()
   const component = findComponent(page, pageData.component)

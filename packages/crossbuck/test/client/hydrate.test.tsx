@@ -60,10 +60,10 @@ describe("hydrate", () => {
     expect(await errorMessageOf(() => hydrate(pages))).toContain("#__crossbuck")
   })
 
-  test("client.tsのglobにないページならエラーにする", async () => {
+  test("hydrate()に渡したページにないならエラーにする", async () => {
     const message = await errorMessageOf(() => open("/", {}))
     expect(message).toContain("/pages/index.tsx")
-    expect(message).toContain("client.ts")
+    expect(message).toContain("hydrate()")
   })
 
   test("ページにページのコンポーネントが見つからなければエラーにする", async () => {

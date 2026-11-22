@@ -1,7 +1,7 @@
 import { createServer as createHttpServer } from "node:http"
 import { getRequestListener } from "@hono/node-server"
 import { createServer as createViteServer, isRunnableDevEnvironment, type ViteDevServer } from "vite"
-import { assertCrossbuckPlugin } from "./vite-plugin.js"
+import { assertCrossbuckPlugin, serverEntryModuleId } from "./vite-plugin.js"
 
 type ServerEntry = {
   default: {
@@ -29,7 +29,7 @@ export const createDevServer = async ({ root = process.cwd() }: CreateDevServerO
 
   const fetch = async (request: Request): Promise<Response> => {
     try {
-      const entry = await ssr.runner.import<ServerEntry>("/server.ts")
+      const entry = await ssr.runner.import<ServerEntry>(serverEntryModuleId)
       return await entry.default.fetch(request)
     } catch (error) {
       if (error instanceof Error) {

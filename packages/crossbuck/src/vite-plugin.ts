@@ -6,9 +6,9 @@ import { transformPageModule } from "./page-transform.js"
 
 const documentModuleId = "virtual:crossbuck/document"
 const resolvedDocumentModuleId = `\0${documentModuleId}`
+export const serverEntryModuleId = "virtual:crossbuck/server-entry"
+const resolvedServerEntryModuleId = `\0${serverEntryModuleId}`
 
-export const clientEntryFile = "client.ts"
-export const serverEntryFile = "server.ts"
 export const defaultOutDir = "dist"
 
 export type OutputDirectories = {
@@ -24,6 +24,10 @@ export const outputDirectories = (outDir: string): OutputDirectories => ({
 export type CrossbuckPluginOptions = {
   /** import.meta.globでページとエラー画面を読み込むファイル。rootからの相対パス */
   pages: string
+  /** サーバーの入口。rootからの相対パス */
+  server: string
+  /** ブラウザの入口。rootからの相対パス */
+  client: string
 }
 
 export const pluginName = "crossbuck"
@@ -31,7 +35,7 @@ export const pluginName = "crossbuck"
 export const assertCrossbuckPlugin = (config: Pick<ResolvedConfig, "plugins">): void => {
   if (!config.plugins.some((plugin) => plugin.name === pluginName)) {
     throw new Error(
-      `Add crossbuck() to the plugins in vite.config.ts, e.g. plugins: [crossbuck({ pages: "./pages.ts" })]`,
+      `Add crossbuck() to the plugins in vite.config.ts, e.g. plugins: [crossbuck({ pages: "./pages.ts", server: "./server.ts", client: "./client.ts" })]`,
     )
   }
 }
@@ -47,7 +51,11 @@ const readPagesFile = async (pagesFile: string): Promise<string> => {
 const loadPageMatcher = async (pagesFile: string, root: string): Promise<PageMatcher> =>
   createPageMatcher(readPagePatterns(await readPagesFile(pagesFile), pagesFile), root, pagesFile)
 
-const devClientEntryTags = `<script type="module" src="/@vite/client"></script><script type="module" src="/${clientEntryFile}"></script>`
+const toRootRelativePath = (root: string, file: string): string =>
+  path.relative(root, file).split(path.sep).join(path.posix.sep)
+
+const devClientEntryTags = (clientEntry: string): string =>
+  `<script type="module" src="/@vite/client"></script><script type="module" src="/${clientEntry}"></script>`
 
 const readClientManifest = async (clientDirectory: string): Promise<Manifest> => {
   const manifestPath = path.join(clientDirectory, ".vite/manifest.json")
@@ -58,10 +66,10 @@ const readClientManifest = async (clientDirectory: string): Promise<Manifest> =>
   return manifest
 }
 
-const buildClientEntryTags = (manifest: Manifest, base: string): string => {
-  const entry = manifest[clientEntryFile]
+const buildClientEntryTags = (manifest: Manifest, clientEntry: string, base: string): string => {
+  const entry = manifest[clientEntry]
   if (!entry) {
-    throw new Error(`${clientEntryFile} is missing from the client manifest`)
+    throw new Error(`${clientEntry} is missing from the client manifest`)
   }
   const preloads = (entry.imports ?? [])
     .map((key) => manifest[key]?.file)
@@ -71,13 +79,15 @@ const buildClientEntryTags = (manifest: Manifest, base: string): string => {
   return [...styles, ...preloads, `<script type="module" src="${base}${entry.file}"></script>`].join("")
 }
 
-export const crossbuck = ({ pages }: CrossbuckPluginOptions): Plugin => {
+export const crossbuck = ({ pages, server, client }: CrossbuckPluginOptions): Plugin => {
   const state: {
     root: string
     base: string
     command: "build" | "serve"
     directories: OutputDirectories
     pagesFile: string
+    serverEntryFile: string
+    clientEntry: string
     isPage: PageMatcher
   } = {
     root: "",
@@ -85,11 +95,14 @@ export const crossbuck = ({ pages }: CrossbuckPluginOptions): Plugin => {
     command: "serve",
     directories: outputDirectories(defaultOutDir),
     pagesFile: "",
+    serverEntryFile: "",
+    clientEntry: "",
     isPage: () => false,
   }
   return {
     name: pluginName,
     config: (userConfig, { command }) => {
+      const root = path.resolve(userConfig.root ?? process.cwd())
       state.directories = outputDirectories(userConfig.build?.outDir ?? defaultOutDir)
       return {
         ssr: { noExternal: command === "build" ? true : ["crossbuck"] },
@@ -98,7 +111,7 @@ export const crossbuck = ({ pages }: CrossbuckPluginOptions): Plugin => {
             build: {
               outDir: state.directories.client,
               manifest: true,
-              rolldownOptions: { input: clientEntryFile },
+              rolldownOptions: { input: path.resolve(root, client) },
             },
           },
           ssr: {
@@ -106,7 +119,7 @@ export const crossbuck = ({ pages }: CrossbuckPluginOptions): Plugin => {
               command === "build" ? { "process.env.NODE_ENV": JSON.stringify(process.env.NODE_ENV ?? "production") } : {},
             build: {
               outDir: state.directories.server,
-              rolldownOptions: { input: { index: serverEntryFile } },
+              rolldownOptions: { input: { index: path.resolve(root, server) } },
             },
           },
         },
@@ -117,6 +130,8 @@ export const crossbuck = ({ pages }: CrossbuckPluginOptions): Plugin => {
       state.base = config.base
       state.command = config.command
       state.pagesFile = path.resolve(config.root, pages)
+      state.serverEntryFile = path.resolve(config.root, server)
+      state.clientEntry = toRootRelativePath(config.root, path.resolve(config.root, client))
       state.isPage = await loadPageMatcher(state.pagesFile, config.root)
     },
     configureServer: (server) => {
@@ -132,15 +147,27 @@ export const crossbuck = ({ pages }: CrossbuckPluginOptions): Plugin => {
         server.ws.send({ type: "full-reload" })
       })
     },
-    resolveId: (id) => (id === documentModuleId ? resolvedDocumentModuleId : undefined),
+    resolveId: (id) => {
+      if (id === documentModuleId) {
+        return resolvedDocumentModuleId
+      }
+      return id === serverEntryModuleId ? resolvedServerEntryModuleId : undefined
+    },
     load: async (id) => {
+      if (id === resolvedServerEntryModuleId) {
+        return `export { default } from ${JSON.stringify(state.serverEntryFile)}`
+      }
       if (id !== resolvedDocumentModuleId) {
         return undefined
       }
       const tags =
         state.command === "build"
-          ? buildClientEntryTags(await readClientManifest(path.resolve(state.root, state.directories.client)), state.base)
-          : devClientEntryTags
+          ? buildClientEntryTags(
+              await readClientManifest(path.resolve(state.root, state.directories.client)),
+              state.clientEntry,
+              state.base,
+            )
+          : devClientEntryTags(state.clientEntry)
       return `export const clientEntryTags = ${JSON.stringify(tags)}`
     },
     transform: {

@@ -61,12 +61,13 @@ const Page = ({ user }) => useState(user);
     })
   })
 
-  test.each(["GET", "QUERY", "POST", "PUT", "PATCH", "DELETE"])(
+  test.each(["GET", "QUERY", "POST", "PUT", "PATCH", "DELETE", "ALL"])(
     "%s のハンドラと、そこからしか使われないimportを取り除く",
     (method) => {
       const code = `
+import { json } from "crossbuck";
 import { save } from "./server-only";
-export const ${method} = async () => save();
+export const ${method} = async () => json(await save());
 export const shared = 1;
 `
       expect(toClient(code)).toEqual({

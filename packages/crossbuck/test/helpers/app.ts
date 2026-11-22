@@ -1,7 +1,7 @@
 import { createApp, type Handler, type HttpMethod, type PageLoaders } from "crossbuck"
 import { componentsExportName } from "../../src/page-module.js"
 
-export type TestPage = Partial<Record<HttpMethod, Handler>> & {
+export type TestPage = Partial<Record<HttpMethod | "ALL", Handler>> & {
   /** render()に渡すコンポーネントとレイアウト。本来はViteのプラグインがページに登録する */
   components?: Record<string, object>
 }

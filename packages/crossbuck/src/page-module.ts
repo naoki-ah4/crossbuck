@@ -4,6 +4,11 @@ export const httpMethods = ["GET", "QUERY", "POST", "PUT", "PATCH", "DELETE"] as
 
 export type HttpMethod = (typeof httpMethods)[number]
 
+export const allMethodsHandlerName = "ALL"
+
+export const isHandlerExportName = (name: string): boolean =>
+  name === allMethodsHandlerName || httpMethods.some((httpMethod) => httpMethod === name)
+
 export const componentsExportName = "__crossbuckComponents"
 
 export const pageDataElementId = "__crossbuck"

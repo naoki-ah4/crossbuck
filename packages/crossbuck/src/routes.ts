@@ -1,4 +1,7 @@
-type Segment = { readonly kind: "static"; readonly value: string } | { readonly kind: "dynamic"; readonly name: string }
+type Segment =
+  | { readonly kind: "static"; readonly value: string }
+  | { readonly kind: "dynamic"; readonly name: string }
+  | { readonly kind: "catchAll"; readonly name: string }
 
 export type Route<T> = {
   readonly pageKey: string
@@ -13,6 +16,10 @@ export type RouteMatch<T> = {
 
 const dynamicSegmentPattern = /^\[(.+)\]$/
 
+const catchAllSegmentPattern = /^\[\.\.\.(.+)\]$/
+
+export const isRouteKey = (key: string): boolean => key.startsWith("/pages/")
+
 export const pageKeyToPathname = (key: string): string => {
   const path = key
     .replace(/^\/pages/, "")
@@ -22,6 +29,10 @@ export const pageKeyToPathname = (key: string): string => {
 }
 
 const toSegment = (segment: string): Segment => {
+  const catchAllName = catchAllSegmentPattern.exec(segment)?.[1]
+  if (catchAllName) {
+    return { kind: "catchAll", name: catchAllName }
+  }
   const name = dynamicSegmentPattern.exec(segment)?.[1]
   return name ? { kind: "dynamic", name } : { kind: "static", value: segment }
 }
@@ -34,10 +45,15 @@ const toRequestSegments = (pathname: string): string[] =>
 export const createRoute = <T>(pageKey: string, value: T): Route<T> => {
   const pathname = pageKeyToPathname(pageKey)
   const segments = pathname === "/" ? [] : splitPathname(pathname).map(toSegment)
+  if (segments.slice(0, -1).some((segment) => segment.kind === "catchAll")) {
+    throw new Error(`A catch-all segment must be the last segment: ${pageKey}`)
+  }
   return { pageKey, segments, value }
 }
 
-const segmentRank = (segment: Segment): number => (segment.kind === "static" ? 0 : 1)
+const segmentRanks = { static: 0, dynamic: 1, catchAll: 2 } satisfies Record<Segment["kind"], number>
+
+const segmentRank = (segment: Segment): number => segmentRanks[segment.kind]
 
 const compareRoutes = <T>(a: Route<T>, b: Route<T>): number => {
   const firstDifference = a.segments
@@ -50,7 +66,9 @@ const compareRoutes = <T>(a: Route<T>, b: Route<T>): number => {
 }
 
 const routeShape = <T>(route: Route<T>): string =>
-  route.segments.map((segment) => (segment.kind === "static" ? segment.value : "[]")).join("/")
+  route.segments
+    .map((segment) => (segment.kind === "static" ? segment.value : segment.kind === "dynamic" ? "[]" : "[...]"))
+    .join("/")
 
 const assertNoConflicts = <T>(routes: readonly Route<T>[]): void => {
   const routesByShape = routes.reduce(
@@ -64,14 +82,23 @@ const assertNoConflicts = <T>(routes: readonly Route<T>[]): void => {
   }
 }
 
+const endsWithCatchAll = <T>(route: Route<T>): boolean => route.segments.at(-1)?.kind === "catchAll"
+
+const matchesLength = <T>(route: Route<T>, requestSegments: readonly string[]): boolean =>
+  endsWithCatchAll(route)
+    ? requestSegments.length >= route.segments.length
+    : requestSegments.length === route.segments.length
+
 const matchRoute = <T>(route: Route<T>, requestSegments: readonly string[]): RouteMatch<T> | undefined => {
-  if (route.segments.length !== requestSegments.length) {
+  if (!matchesLength(route, requestSegments)) {
     return undefined
   }
   const params: Record<string, string> = {}
   for (const [index, segment] of route.segments.entries()) {
     const requestSegment = requestSegments[index] ?? ""
-    if (segment.kind === "dynamic") {
+    if (segment.kind === "catchAll") {
+      params[segment.name] = requestSegments.slice(index).join("/")
+    } else if (segment.kind === "dynamic") {
       params[segment.name] = requestSegment
     } else if (segment.value !== requestSegment) {
       return undefined

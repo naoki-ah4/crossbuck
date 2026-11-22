@@ -15,6 +15,13 @@ const request = createTestApp({
     DELETE: echoHandler("DELETE"),
   }),
   "/pages/get-only.tsx": page({ GET: echoHandler("GET") }),
+  "/pages/all-only.tsx": page({
+    ALL: async ({ request }: HandlerContext) => json({ handler: "ALL", method: request.method }),
+  }),
+  "/pages/get-and-all.tsx": page({
+    GET: echoHandler("GET"),
+    ALL: async ({ request }: HandlerContext) => json({ handler: "ALL", method: request.method }),
+  }),
   "/pages/old.tsx": page({ GET: () => redirect("/new") }),
   "/pages/moved.tsx": page({ GET: () => redirect("/new", 301) }),
   "/pages/json/object.tsx": page({ GET: () => json({ name: "crossbuck", tags: ["react"] }) }),
@@ -58,6 +65,17 @@ describe("ハンドラの呼び分け", () => {
       body,
     })
     expect(await response.json()).toEqual({ handler: "QUERY", method: "QUERY", body })
+  })
+})
+
+describe("ALL", () => {
+  test.each(["GET", "QUERY", "POST", "DELETE", "OPTIONS"])("%s のリクエストは、ALLだけのページならALLが受ける", async (method) => {
+    expect(await (await request("/all-only", { method })).json()).toEqual({ handler: "ALL", method })
+  })
+
+  test("メソッドと同じ名前のハンドラがあれば、ALLより優先する", async () => {
+    expect((await (await request("/get-and-all")).json()).handler).toBe("GET")
+    expect(await (await request("/get-and-all", { method: "POST" })).json()).toEqual({ handler: "ALL", method: "POST" })
   })
 })
 

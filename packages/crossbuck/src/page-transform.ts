@@ -1,7 +1,7 @@
 import { isBuiltin } from "node:module"
 import { isReferenceIdentifier, ScopeTracker, walk } from "oxc-walker"
 import { parseSync, Visitor, type ESTree } from "vite"
-import { componentsExportName, isHttpMethod } from "./page-module.js"
+import { componentsExportName, isHandlerExportName } from "./page-module.js"
 
 type Edit = {
   start: number
@@ -73,10 +73,10 @@ const collectRenderedComponentNames = (program: ESTree.Program): Set<string> => 
 
 const isHandlerDeclaration = (declaration: ESTree.Declaration | null): boolean => {
   if (declaration?.type === "FunctionDeclaration") {
-    return declaration.id !== null && isHttpMethod(declaration.id.name)
+    return declaration.id !== null && isHandlerExportName(declaration.id.name)
   }
   if (declaration?.type === "VariableDeclaration") {
-    return declaration.declarations.every((declarator) => declarator.id.type === "Identifier" && isHttpMethod(declarator.id.name))
+    return declaration.declarations.every((declarator) => declarator.id.type === "Identifier" && isHandlerExportName(declarator.id.name))
   }
   return false
 }
@@ -91,7 +91,7 @@ const findHandlerExportEdit = (
   if (isHandlerDeclaration(statement.declaration)) {
     return { start: statement.start, end: statement.end, text: "" }
   }
-  const kept = statement.specifiers.filter((specifier) => !isHttpMethod(exportedName(specifier)))
+  const kept = statement.specifiers.filter((specifier) => !isHandlerExportName(exportedName(specifier)))
   if (kept.length === statement.specifiers.length) {
     return undefined
   }

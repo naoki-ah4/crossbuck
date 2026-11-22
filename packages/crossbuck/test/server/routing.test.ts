@@ -120,3 +120,53 @@ describe("同じURLを受けるページ", () => {
     expect(message).toContain(keys[1])
   })
 })
+
+describe("[...slug]", () => {
+  const requestDocs = createTestApp(
+    echoPages(["/pages/docs/[...slug].tsx", "/pages/docs/[id].tsx", "/pages/docs/guide.tsx", "/pages/docs/guide/[...rest].tsx"]),
+  )
+  const docsRouteOf = async (path: string) => (await requestDocs(path)).json()
+
+  test.each([
+    ["/docs/a/b", "docs/[...slug]", { slug: "a/b" }],
+    ["/docs/a/b/c", "docs/[...slug]", { slug: "a/b/c" }],
+    ["/docs/guide/x/y", "docs/guide/[...rest]", { rest: "x/y" }],
+  ])("%s は %s が受け、残りのセグメントを/でつなぐ", async (path, name, params) => {
+    expect(await docsRouteOf(path)).toEqual({ name, params })
+  })
+
+  test("同じ位置なら、静的なルート、[id]、[...slug]の順に優先する", async () => {
+    expect((await docsRouteOf("/docs/guide")).name).toBe("docs/guide")
+    expect((await docsRouteOf("/docs/intro")).name).toBe("docs/[id]")
+    expect((await docsRouteOf("/docs/intro/more")).name).toBe("docs/[...slug]")
+  })
+
+  test("0個のセグメントには一致しない", async () => {
+    expect((await requestDocs("/docs")).status).toBe(404)
+  })
+
+  test("セグメントごとにデコードしてから/でつなぐ", async () => {
+    expect((await docsRouteOf("/docs/a%2Fb/%E5%A4%AA%E9%83%8E")).params).toEqual({ slug: "a/b/太郎" })
+  })
+
+  test("最後のセグメント以外の[...slug]はcreateAppでエラーにする", async () => {
+    const message = await errorMessageOf(() => createTestApp(echoPages(["/pages/[...slug]/edit.tsx"])))
+    expect(message).toContain("/pages/[...slug]/edit.tsx")
+  })
+
+  test("パラメーター名だけ違う[...slug]は、同じURLを受けるページとしてエラーにする", async () => {
+    const keys = ["/pages/docs/[...slug].tsx", "/pages/docs/[...path].tsx"]
+    const message = await errorMessageOf(() => createTestApp(echoPages(keys)))
+    expect(message).toContain(keys[0])
+    expect(message).toContain(keys[1])
+  })
+})
+
+describe("pages/の外のモジュール", () => {
+  test("URLにならない", async () => {
+    const requestWithOutside = createTestApp(echoPages(["/pages/index.tsx", "/errors/error.tsx", "/lib/tool.tsx"]))
+    expect((await requestWithOutside("/errors/error")).status).toBe(404)
+    expect((await requestWithOutside("/lib/tool")).status).toBe(404)
+    expect((await (await requestWithOutside("/")).json()).name).toBe("index")
+  })
+})

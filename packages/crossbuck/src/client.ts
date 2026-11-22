@@ -10,7 +10,7 @@ import {
   rootElementId,
   type PageData,
 } from "./page-module.js"
-import { createRoute, createRouter } from "./routes.js"
+import { createRoute, createRouter, isRouteKey } from "./routes.js"
 
 type View = {
   pageData: PageData
@@ -243,7 +243,7 @@ const HydrationRoot = ({ onHydrated }: { onHydrated: () => void }) => {
 /** ページをハイドレートし、最初の描画が確定したら解決する */
 export const hydrate = async <M>(pages: PageLoaders<M>): Promise<void> => {
   const pageLoaders = new Map(Object.entries(pages))
-  const findPage = createRouter([...pageLoaders.keys()].map((key) => createRoute(key, key)))
+  const findPage = createRouter([...pageLoaders.keys()].filter(isRouteKey).map((key) => createRoute(key, key)))
   runtime.loadView = (pageData, url) => loadViewFrom(pageLoaders, pageData, url)
   runtime.hasPage = (pathname) => findPage(pathname) !== undefined
   const root = document.getElementById(rootElementId)

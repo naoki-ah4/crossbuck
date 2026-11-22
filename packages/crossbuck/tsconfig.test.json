@@ -3,7 +3,12 @@
   "compilerOptions": {
     "noEmit": true,
     "module": "ESNext",
-    "moduleResolution": "Bundler"
+    "moduleResolution": "Bundler",
+    "types": ["node", "vite/client"],
+    "paths": {
+      "crossbuck": ["./src/index.ts"],
+      "crossbuck/client": ["./src/client.ts"]
+    }
   },
   "include": ["src", "test", "vitest.config.ts"]
 }

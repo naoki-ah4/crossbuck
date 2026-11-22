@@ -74,6 +74,6 @@ describe("render()の描画", () => {
   test("ブラウザで特定できないレイアウトは500にし、レイアウトだとログに出す", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined)
     expect((await request("/unregistered-layout")).status).toBe(500)
-    expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("レイアウト") }))
+    expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("layout passed to render()") }))
   })
 })

@@ -4,7 +4,7 @@ import { runBuild } from "./build.js"
 import { startDevServer } from "./dev.js"
 import { startServer } from "./start.js"
 
-const usage = "使い方: crossbuck <dev|build|start> [--port <番号>]"
+const usage = "Usage: crossbuck <dev|build|start> [--port <number>]"
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,

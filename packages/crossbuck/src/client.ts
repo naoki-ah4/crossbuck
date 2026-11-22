@@ -70,16 +70,16 @@ const loadViewFrom = async <M>(
 ): Promise<View> => {
   const load = pages.get(pageData.page)
   if (!load) {
-    throw new Error(`${pageData.page} が client.ts の import.meta.glob に含まれていません`)
+    throw new Error(`${pageData.page} is not included in the import.meta.glob of client.ts`)
   }
   const page = await load()
   const component = findComponent(page, pageData.component)
   if (!component) {
-    throw new Error(`${pageData.page} に ${pageData.component} が見つかりません`)
+    throw new Error(`Component ${pageData.component} was not found in ${pageData.page}`)
   }
   const layout = pageData.layout ? findComponent(page, pageData.layout) : undefined
   if (pageData.layout && !layout) {
-    throw new Error(`${pageData.page} に ${pageData.layout} が見つかりません`)
+    throw new Error(`Layout ${pageData.layout} was not found in ${pageData.page}`)
   }
   return { pageData, component, layout, pageInstanceKey: toPageInstanceKey(url) }
 }
@@ -97,7 +97,7 @@ const readInitialPageData = (): PageData => {
   const text = document.getElementById(pageDataElementId)?.textContent
   const pageData = text ? parsePageData(JSON.parse(text)) : undefined
   if (!pageData) {
-    throw new Error(`#${pageDataElementId} の内容が正しくありません`)
+    throw new Error(`The content of #${pageDataElementId} is invalid`)
   }
   return pageData
 }
@@ -234,7 +234,7 @@ export const hydrate = async <M>(pages: PageLoaders<M>): Promise<void> => {
   runtime.hasPage = (pathname) => findPage(pathname) !== undefined
   const root = document.getElementById(rootElementId)
   if (!root) {
-    throw new Error(`#${rootElementId} が見つかりません`)
+    throw new Error(`#${rootElementId} was not found`)
   }
   viewStore.set(await runtime.loadView(readInitialPageData(), location.href))
   history.scrollRestoration = "manual"

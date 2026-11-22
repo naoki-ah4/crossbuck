@@ -17,7 +17,7 @@ export const startDevServer = async ({ port }: DevOptions): Promise<void> => {
   const vite = await createViteServer({ plugins: [crossbuck()], server: { middlewareMode: true }, appType: "custom" })
   const ssr = vite.environments.ssr
   if (!ssr || !isRunnableDevEnvironment(ssr)) {
-    throw new Error("Viteのssr環境でモジュールを実行できません")
+    throw new Error("Vite's ssr environment cannot run modules")
   }
 
   const listener = getRequestListener(async (request) => {

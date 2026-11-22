@@ -14,7 +14,7 @@ const parseProgram = (id: string, code: string): ESTree.Program => {
   const { program, errors } = parseSync(id, code, { lang })
   const [firstError] = errors
   if (firstError) {
-    throw new Error(`${id} を解析できません: ${firstError.message}`)
+    throw new Error(`Failed to parse ${id}: ${firstError.message}`)
   }
   return program
 }
@@ -181,7 +181,7 @@ const assertNoBuiltinImports = (id: string, code: string): void => {
     .body.filter((statement) => statement.type === "ImportDeclaration" && isBuiltin(statement.source.value))
     .map((statement) => (statement.type === "ImportDeclaration" ? statement.source.value : ""))
   if (builtinSources.length > 0) {
-    throw new Error(`${id} のブラウザ向けのコードに ${builtinSources.join(", ")} の import が残っています`)
+    throw new Error(`Browser code for ${id} still imports ${builtinSources.join(", ")}. Use these modules only from handlers.`)
   }
 }
 

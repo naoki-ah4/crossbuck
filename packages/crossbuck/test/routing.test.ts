@@ -114,6 +114,6 @@ describe("同じURLを受けるページ", () => {
     ["パラメーター名だけ違う動的なルート", ["/pages/users/[id].tsx", "/pages/users/[userId].tsx"]],
     ["拡張子だけ違う", ["/pages/about.tsx", "/pages/about.jsx"]],
   ])("%sはcreateAppでエラーにする", (_, keys) => {
-    expect(() => createTestApp(echoPages(keys))).toThrow(`${keys[0]} と ${keys[1]}`)
+    expect(() => createTestApp(echoPages(keys))).toThrow(`${keys[0]} and ${keys[1]}`)
   })
 })

@@ -17,7 +17,7 @@ const readClientManifest = async (root: string): Promise<Manifest> => {
   const manifestPath = path.join(root, clientOutDir, ".vite/manifest.json")
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"))
   if (typeof manifest !== "object" || manifest === null) {
-    throw new Error(`${manifestPath} を読めません`)
+    throw new Error(`Failed to read ${manifestPath}`)
   }
   return manifest
 }
@@ -25,7 +25,7 @@ const readClientManifest = async (root: string): Promise<Manifest> => {
 const buildClientEntryTags = (manifest: Manifest, base: string): string => {
   const entry = manifest[clientEntryFile]
   if (!entry) {
-    throw new Error(`クライアントのmanifestに ${clientEntryFile} がありません`)
+    throw new Error(`${clientEntryFile} is missing from the client manifest`)
   }
   const preloads = (entry.imports ?? [])
     .map((key) => manifest[key]?.file)

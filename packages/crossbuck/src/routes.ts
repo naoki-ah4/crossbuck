@@ -59,8 +59,8 @@ const assertNoConflicts = <T>(routes: readonly Route<T>[]): void => {
   )
   const conflicts = [...routesByShape.values()].filter((group) => group.length > 1)
   if (conflicts.length > 0) {
-    const descriptions = conflicts.map((group) => group.map((route) => route.pageKey).join(" と "))
-    throw new Error(`同じURLを受けるページがあります: ${descriptions.join(", ")}`)
+    const descriptions = conflicts.map((group) => group.map((route) => route.pageKey).join(" and "))
+    throw new Error(`Multiple pages handle the same URL: ${descriptions.join(", ")}`)
   }
 }
 

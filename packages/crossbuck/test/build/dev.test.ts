@@ -1,6 +1,9 @@
 import { fileURLToPath } from "node:url"
 import { afterAll, beforeAll, describe, expect, test } from "vitest"
+import { isRunnableDevEnvironment } from "vite"
 import { createDevServer, type DevServer } from "../../src/dev.js"
+import { moduleScriptSources, parseHtml } from "../helpers/html.js"
+import { moduleShape, registeredComponentNames } from "../helpers/module-shape.js"
 
 const root = fileURLToPath(new URL("../fixtures/basic-app", import.meta.url))
 
@@ -29,11 +32,10 @@ const transformForClient = async (path: string) => {
 describe("crossbuck dev", () => {
   test("server.tsのfetchでページを描画し、Viteのクライアントとclient.tsを読み込ませる", async () => {
     const response = await request("/users/42")
-    const html = await response.text()
+    const document = parseHtml(await response.text())
     expect(response.status).toBe(200)
-    expect(html).toContain("<h1>user <!-- -->42</h1>")
-    expect(html).toContain('<script type="module" src="/@vite/client"></script>')
-    expect(html).toContain('<script type="module" src="/client.ts"></script>')
+    expect(document.querySelector("h1")?.textContent).toBe("user 42")
+    expect(moduleScriptSources(document)).toEqual(["/@vite/client", "/client.ts"])
   })
 
   test("遷移のリクエストにはページデータのJSONを返す", async () => {
@@ -47,14 +49,20 @@ describe("crossbuck dev", () => {
   })
 
   test("ブラウザ向けのページからハンドラとサーバー専用のimportを取り除く", async () => {
-    const code = await transformForClient("/pages/users/[id].tsx")
-    expect(code).not.toMatch(/export const GET|findUserName|lib\/users|redirect/)
-    expect(code).toContain("export const __crossbuckComponents = { UserPage, MainLayout };")
+    const shape = moduleShape(await transformForClient("/pages/users/[id].tsx"))
+    expect(shape.exports).toEqual([])
+    expect(shape.components).toEqual(["MainLayout", "UserPage"])
+    expect(Object.keys(shape.imports).filter((source) => source.includes("lib/users"))).toEqual([])
+    expect(Object.values(shape.imports).flat()).not.toContain("findUserName")
   })
 
-  test("サーバー向けのページにはハンドラを残し、コンポーネントの一覧を足す", async () => {
-    const result = await server.current?.vite.environments.ssr?.transformRequest("/pages/users/[id].tsx")
-    expect(result?.code).toContain("findUserName")
-    expect(result?.code).toContain("__crossbuckComponents")
+  test("サーバー向けのページにはハンドラを残し、コンポーネントを登録する", async () => {
+    const ssr = server.current?.vite.environments.ssr
+    if (!ssr || !isRunnableDevEnvironment(ssr)) {
+      throw new Error("the ssr environment cannot run modules")
+    }
+    const pageModule = await ssr.runner.import<Record<string, object>>("/pages/users/[id].tsx")
+    expect(typeof pageModule.GET).toBe("function")
+    expect(registeredComponentNames(pageModule)).toEqual(["MainLayout", "UserPage"])
   })
 })

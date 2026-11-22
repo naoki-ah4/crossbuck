@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 import type { Manifest } from "vite"
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest"
 import { runBuild } from "../../src/build.js"
+import { modulePreloadHrefs, moduleScriptSources, parseHtml } from "../helpers/html.js"
 
 type ServerEntry = {
   default: {
@@ -41,13 +42,7 @@ const clientFile = (url: string) => path.join(output.directory, "client", url)
 const readClientManifest = async (): Promise<Manifest> =>
   JSON.parse(await readFile(clientFile(".vite/manifest.json"), "utf8"))
 
-const homeHtml = async () => (await request("/")).text()
-
-const matchedValues = (html: string, pattern: RegExp) => [...html.matchAll(pattern)].map((match) => match[1] ?? "")
-
-const moduleScriptSources = (html: string) => matchedValues(html, /<script type="module" src="([^"]+)"/g)
-
-const modulePreloadHrefs = (html: string) => matchedValues(html, /<link rel="modulepreload" href="([^"]+)"/g)
+const homeDocument = async () => parseHtml(await (await request("/")).text())
 
 const clientAssetContents = async () => {
   const assetsDirectory = path.join(output.directory, "client/assets")
@@ -59,37 +54,32 @@ describe("crossbuck build", () => {
   test("dist/server/index.jsはdefault exportのfetchでページを描画する", async () => {
     const response = await request("/users/42")
     expect(response.status).toBe(200)
-    expect(await response.text()).toContain("<h1>user <!-- -->42</h1>")
+    expect(parseHtml(await response.text()).querySelector("h1")?.textContent).toBe("user 42")
   })
 
   test("HTMLはmanifestにあるclient.tsの出力だけをmoduleスクリプトとして読み込ませる", async () => {
     const manifest = await readClientManifest()
-    expect(moduleScriptSources(await homeHtml())).toEqual([`/${manifest["client.ts"]?.file}`])
+    expect(moduleScriptSources(await homeDocument())).toEqual([`/${manifest["client.ts"]?.file}`])
   })
 
   test("HTMLはclient.tsが読み込むチャンクをmodulepreloadで先読みさせる", async () => {
     const manifest = await readClientManifest()
     const importedFiles = (manifest["client.ts"]?.imports ?? []).map((key) => `/${manifest[key]?.file}`)
     expect(importedFiles).not.toEqual([])
-    expect(modulePreloadHrefs(await homeHtml())).toEqual(importedFiles)
-  })
-
-  test("HTMLはdev用のスクリプトを読み込ませない", async () => {
-    const html = await homeHtml()
-    expect(html).not.toContain("/@vite/client")
-    expect(html).not.toContain('src="/client.ts"')
+    expect(modulePreloadHrefs(await homeDocument()).toSorted()).toEqual(importedFiles.toSorted())
   })
 
   test("HTMLが指すファイルはすべてクライアントの出力にある", async () => {
-    const html = await homeHtml()
-    const referencedUrls = [...moduleScriptSources(html), ...modulePreloadHrefs(html)]
+    const document = await homeDocument()
+    const referencedUrls = [...moduleScriptSources(document), ...modulePreloadHrefs(document)]
     expect(referencedUrls).not.toEqual([])
     expect(referencedUrls.filter((url) => !existsSync(clientFile(url)))).toEqual([])
   })
 
   test("manifestはクライアントの出力に含めるが、HTMLからは参照しない", async () => {
     expect(existsSync(clientFile(".vite/manifest.json"))).toBe(true)
-    expect(await (await request("/")).text()).not.toContain("manifest")
+    const document = await homeDocument()
+    expect([...document.querySelectorAll('[src*="manifest"], [href*="manifest"]')]).toEqual([])
   })
 
   test("ブラウザ向けのファイルにサーバー専用のコードを含めない", async () => {

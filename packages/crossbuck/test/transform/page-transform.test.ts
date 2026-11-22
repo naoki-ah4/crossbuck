@@ -1,32 +1,34 @@
-import { parseSync } from "vite"
 import { describe, expect, test } from "vitest"
 import { transformPageModule } from "../../src/page-transform.js"
+import { moduleShape, type ModuleShape } from "../helpers/module-shape.js"
 
 const pageId = "/project/pages/example.js"
 
-const syntaxErrorsOf = (code: string) => parseSync(pageId, code, { lang: "js" }).errors.map((error) => error.message)
-
-const transformWithValidSyntax = (code: string, environment: "server" | "client") => {
-  const result = transformPageModule(pageId, code, environment)
-  expect(syntaxErrorsOf(result)).toEqual([])
-  return result
+const transformToShape = (code: string, environment: "server" | "client"): ModuleShape => {
+  const shape = moduleShape(transformPageModule(pageId, code, environment))
+  expect(shape.syntaxErrors).toEqual([])
+  return shape
 }
 
-const toClient = (code: string) => transformWithValidSyntax(code, "client")
+const toClient = (code: string) => transformToShape(code, "client")
 
-const toServer = (code: string) => transformWithValidSyntax(code, "server")
+const toServer = (code: string) => transformToShape(code, "server")
 
 describe("サーバー向けの変換", () => {
-  test("render()に渡したコンポーネントとレイアウトをexportに足し、ハンドラは残す", () => {
+  test("render()に渡したコンポーネントとレイアウトを登録し、ハンドラは残す", () => {
     const code = `
 import { render } from "crossbuck";
 import { MainLayout } from "../layouts/main";
 export const GET = () => render(Page, {}, { layout: MainLayout });
 const Page = () => null;
 `
-    const result = toServer(code)
-    expect(result).toContain("export const GET")
-    expect(result).toContain("export const __crossbuckComponents = { Page, MainLayout };")
+    expect(toServer(code)).toEqual({
+      imports: { crossbuck: ["render"], "../layouts/main": ["MainLayout"] },
+      exports: ["GET"],
+      declarations: ["Page"],
+      components: ["MainLayout", "Page"],
+      syntaxErrors: [],
+    })
   })
 
   test("renderを別名でimportしても見つける", () => {
@@ -35,7 +37,7 @@ import { render as show } from "crossbuck";
 export const GET = () => show(Page, {});
 const Page = () => null;
 `
-    expect(toServer(code)).toContain("export const __crossbuckComponents = { Page };")
+    expect(toServer(code).components).toEqual(["Page"])
   })
 })
 
@@ -50,10 +52,13 @@ export const GET = async ({ params }) => render(Page, { user: await loadUser(par
 export const POST = async () => redirect("/");
 const Page = ({ user }) => useState(user);
 `
-    const result = toClient(code)
-    expect(result).not.toMatch(/GET|POST|loadUser|readFile|server-only|from "crossbuck"/)
-    expect(result).toContain(`import { useState } from "react";`)
-    expect(result).toContain("export const __crossbuckComponents = { Page };")
+    expect(toClient(code)).toEqual({
+      imports: { react: ["useState"] },
+      exports: [],
+      declarations: ["Page"],
+      components: ["Page"],
+      syntaxErrors: [],
+    })
   })
 
   test.each(["GET", "QUERY", "POST", "PUT", "PATCH", "DELETE"])(
@@ -64,10 +69,13 @@ import { save } from "./server-only";
 export const ${method} = async () => save();
 export const shared = 1;
 `
-      const result = toClient(code)
-      expect(result).not.toContain(method)
-      expect(result).not.toContain("server-only")
-      expect(result).toContain("export const shared = 1;")
+      expect(toClient(code)).toEqual({
+        imports: {},
+        exports: ["shared"],
+        declarations: [],
+        components: undefined,
+        syntaxErrors: [],
+      })
     },
   )
 
@@ -79,10 +87,13 @@ const greeting = (name) => formatName(name);
 export const GET = () => render(Page, { name: greeting("server") });
 const Page = ({ name }) => greeting(name);
 `
-    const result = toClient(code)
-    expect(result).not.toContain("export const GET")
-    expect(result).toContain(`import { formatName } from "./format";`)
-    expect(result).toContain("const greeting = (name) => formatName(name);")
+    expect(toClient(code)).toEqual({
+      imports: { "./format": ["formatName"] },
+      exports: [],
+      declarations: ["Page", "greeting"],
+      components: ["Page"],
+      syntaxErrors: [],
+    })
   })
 
   test("内側のスコープで同じ名前を使っていても、トップレベルのimportは消す", () => {
@@ -93,9 +104,7 @@ import { format } from "./format";
 export const GET = async () => render(Page, { user: await db.find() });
 const Page = ({ user }) => { const db = user; return format(db); };
 `
-    const result = toClient(code)
-    expect(result).not.toContain(`"./db"`)
-    expect(result).toContain(`import { format } from "./format";`)
+    expect(toClient(code).imports).toEqual({ "./format": ["format"] })
   })
 
   test("元から使われていないimportと副作用だけのimportは残す", () => {
@@ -106,9 +115,10 @@ import { render } from "crossbuck";
 export const GET = () => render(Page, {});
 const Page = () => null;
 `
-    const result = toClient(code)
-    expect(result).toContain(`import "./styles.css";`)
-    expect(result).toContain(`import { unusedFromStart } from "./maybe-side-effect";`)
+    expect(toClient(code).imports).toEqual({
+      "./styles.css": [],
+      "./maybe-side-effect": ["unusedFromStart"],
+    })
   })
 
   test("export { GET } の形とクラスの宣言も扱う", () => {
@@ -121,9 +131,13 @@ const shared = 1;
 export { GET, shared };
 const Page = () => shared;
 `
-    const result = toClient(code)
-    expect(result).not.toMatch(/GET|Repo|server-client/)
-    expect(result).toContain("export { shared };")
+    expect(toClient(code)).toEqual({
+      imports: {},
+      exports: ["shared"],
+      declarations: ["Page", "shared"],
+      components: ["Page"],
+      syntaxErrors: [],
+    })
   })
 
   test("ブラウザ向けのコードにNodeの組み込みモジュールが残ればエラーにする", () => {
@@ -137,11 +151,17 @@ const Page = () => text;
     expect(() => toClient(code)).toThrow("node:fs")
   })
 
-  test("ハンドラだけのページは空になる", () => {
+  test("ハンドラだけのページは何もimport・export・宣言しない", () => {
     const code = `
 import { json } from "crossbuck";
 export const QUERY = async ({ request }) => json(await request.text());
 `
-    expect(toClient(code).trim()).toBe("")
+    expect(toClient(code)).toEqual({
+      imports: {},
+      exports: [],
+      declarations: [],
+      components: undefined,
+      syntaxErrors: [],
+    })
   })
 })

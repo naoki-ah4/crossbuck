@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest"
 import { json, type HandlerContext, type PageLoaders } from "crossbuck"
 import { createTestApp, page } from "../helpers/app.js"
+import { errorMessageOf } from "../helpers/errors.js"
 
 const echoRoute = (name: string) => page({ GET: ({ params }: HandlerContext) => json({ name, params }) })
 
@@ -113,7 +114,9 @@ describe("同じURLを受けるページ", () => {
     ["ファイルとindex", ["/pages/about.tsx", "/pages/about/index.tsx"]],
     ["パラメーター名だけ違う動的なルート", ["/pages/users/[id].tsx", "/pages/users/[userId].tsx"]],
     ["拡張子だけ違う", ["/pages/about.tsx", "/pages/about.jsx"]],
-  ])("%sはcreateAppでエラーにする", (_, keys) => {
-    expect(() => createTestApp(echoPages(keys))).toThrow(`${keys[0]} and ${keys[1]}`)
+  ])("%sはcreateAppでエラーにし、どちらのページかを示す", async (_, keys) => {
+    const message = await errorMessageOf(() => createTestApp(echoPages(keys)))
+    expect(message).toContain(keys[0])
+    expect(message).toContain(keys[1])
   })
 })

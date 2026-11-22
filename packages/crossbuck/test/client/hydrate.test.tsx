@@ -4,6 +4,7 @@ import { hydrate } from "crossbuck/client"
 import { render } from "crossbuck"
 import { page } from "../helpers/app.js"
 import { createClientTest } from "../helpers/client.js"
+import { errorMessageOf } from "../helpers/errors.js"
 
 const MainLayout = ({ children }: { children: ReactNode }) => <main>{children}</main>
 
@@ -50,26 +51,32 @@ describe("hydrate", () => {
       throw new Error("#__crossbuck is not rendered")
     }
     pageData.textContent = content
-    await expect(hydrate(pages)).rejects.toThrow("The content of #__crossbuck is invalid")
+    expect(await errorMessageOf(() => hydrate(pages))).toContain("#__crossbuck")
   })
 
   test("ページデータの要素がなければエラーにする", async () => {
     await loadServerHtml("/")
     document.getElementById("__crossbuck")?.remove()
-    await expect(hydrate(pages)).rejects.toThrow("The content of #__crossbuck is invalid")
+    expect(await errorMessageOf(() => hydrate(pages))).toContain("#__crossbuck")
   })
 
   test("client.tsのglobにないページならエラーにする", async () => {
-    await expect(open("/", {})).rejects.toThrow("/pages/index.tsx is not included in the import.meta.glob of client.ts")
+    const message = await errorMessageOf(() => open("/", {}))
+    expect(message).toContain("/pages/index.tsx")
+    expect(message).toContain("client.ts")
   })
 
   test("ページにページのコンポーネントが見つからなければエラーにする", async () => {
     const pagesWithoutPage = { "/pages/index.tsx": page({ components: { MainLayout } }) }
-    await expect(open("/", pagesWithoutPage)).rejects.toThrow("Component CounterPage was not found in /pages/index.tsx")
+    const message = await errorMessageOf(() => open("/", pagesWithoutPage))
+    expect(message).toContain("CounterPage")
+    expect(message).toContain("/pages/index.tsx")
   })
 
   test("ページにレイアウトが見つからなければエラーにする", async () => {
     const pagesWithoutLayout = { "/pages/index.tsx": page({ components: { CounterPage } }) }
-    await expect(open("/", pagesWithoutLayout)).rejects.toThrow("Layout MainLayout was not found in /pages/index.tsx")
+    const message = await errorMessageOf(() => open("/", pagesWithoutLayout))
+    expect(message).toContain("MainLayout")
+    expect(message).toContain("/pages/index.tsx")
   })
 })

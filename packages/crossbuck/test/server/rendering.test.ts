@@ -1,10 +1,13 @@
 import { createElement, type ReactNode } from "react"
-import { afterEach, describe, expect, test, vi } from "vitest"
+import { afterEach, describe, expect, test, vi, type MockInstance } from "vitest"
 import { render, type HandlerContext } from "crossbuck"
 import { createTestApp, page } from "../helpers/app.js"
+import { embeddedPageData, moduleScriptSources, parseHtml } from "../helpers/html.js"
 
 const MainLayout = ({ children }: { children: ReactNode }) => createElement("main", null, children)
 const HomePage = ({ message }: { message: string }) => createElement("h1", null, message)
+
+const scriptInjection = '</script><script id="injected">alert(1)</script><!--'
 
 const request = createTestApp({
   "/pages/index.tsx": page({
@@ -17,6 +20,10 @@ const request = createTestApp({
   }),
   "/pages/status/[code].tsx": page({
     GET: ({ params }: HandlerContext) => render(HomePage, { message: "error" }, { status: Number(params.code) }),
+    components: { HomePage },
+  }),
+  "/pages/injection.tsx": page({
+    GET: () => render(HomePage, { message: scriptInjection }),
     components: { HomePage },
   }),
   "/pages/unregistered.tsx": page({
@@ -32,25 +39,40 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+const documentOf = async (path: string) => parseHtml(await (await request(path)).text())
+
+const loggedErrorMessage = (consoleError: MockInstance<typeof console.error>) => {
+  const [error] = consoleError.mock.calls[0] ?? []
+  return error instanceof Error ? error.message : ""
+}
+
 describe("render()の描画", () => {
   test("レイアウトで包んだHTMLを返す", async () => {
     const response = await request("/")
     expect(response.status).toBe(200)
     expect(response.headers.get("Content-Type")).toBe("text/html; charset=utf-8")
     expect(response.headers.get("Vary")).toBe("X-Crossbuck-Navigation")
-    expect(await response.text()).toContain('<div id="root"><main><h1>&lt;hello&gt;</h1></main></div>')
+    expect(parseHtml(await response.text()).querySelector("#root > main > h1")?.textContent).toBe("<hello>")
   })
 
   test("ブラウザの入口のscriptを入れる", async () => {
-    expect(await (await request("/")).text()).toContain('<script type="module" src="/client.ts"></script>')
+    expect(moduleScriptSources(await documentOf("/"))).toEqual(["/client.ts"])
   })
 
-  test("ページデータを埋め込み、<をエスケープする", async () => {
-    expect(await (await request("/")).text()).toContain(
-      '<script type="application/json" id="__crossbuck">' +
-        '{"page":"/pages/index.tsx","component":"HomePage","layout":"MainLayout","props":{"message":"\\u003chello>"}}' +
-        "</script>",
-    )
+  test("ページデータを埋め込む", async () => {
+    expect(embeddedPageData(await documentOf("/"))).toEqual({
+      page: "/pages/index.tsx",
+      component: "HomePage",
+      layout: "MainLayout",
+      props: { message: "<hello>" },
+    })
+  })
+
+  test("propsに</script>が含まれていても、ページデータは壊れず、要素も増えない", async () => {
+    const document = await documentOf("/injection")
+    expect(embeddedPageData(document).props).toEqual({ message: scriptInjection })
+    expect(document.getElementById("injected")).toBeNull()
+    expect(document.querySelectorAll("script")).toHaveLength(2)
   })
 
   test("statusとheadersを使う", async () => {
@@ -62,18 +84,20 @@ describe("render()の描画", () => {
   test.each([404, 422, 500, 503])("render()のstatusに %d を指定すれば、そのステータスでHTMLを返す", async (status) => {
     const response = await request(`/status/${status}`)
     expect(response.status).toBe(status)
-    expect(await response.text()).toContain("<h1>error</h1>")
+    expect(parseHtml(await response.text()).querySelector("h1")?.textContent).toBe("error")
   })
 
   test("ブラウザで特定できないコンポーネントは500にし、ページの場所をログに出す", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined)
     expect((await request("/unregistered")).status).toBe(500)
-    expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("/pages/unregistered.tsx") }))
+    expect(loggedErrorMessage(consoleError)).toContain("/pages/unregistered.tsx")
   })
 
   test("ブラウザで特定できないレイアウトは500にし、レイアウトだとログに出す", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined)
     expect((await request("/unregistered-layout")).status).toBe(500)
-    expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("layout passed to render()") }))
+    const message = loggedErrorMessage(consoleError)
+    expect(message).toContain("/pages/unregistered-layout.tsx")
+    expect(message).toMatch(/layout/i)
   })
 })

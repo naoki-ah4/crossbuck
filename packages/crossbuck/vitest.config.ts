@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url"
 import { playwright } from "@vitest/browser-playwright"
 import { defineConfig } from "vitest/config"
+import { tabCommands } from "./test/browser/commands.js"
 
 export default defineConfig({
   resolve: {
@@ -22,7 +23,9 @@ export default defineConfig({
         test: {
           name: "browser",
           include: ["test/browser/**/*.test.{ts,tsx}"],
+          globalSetup: ["test/browser/setup.ts"],
           browser: {
+            commands: tabCommands,
             enabled: true,
             headless: true,
             provider: playwright({ launchOptions: { channel: "chrome" } }),

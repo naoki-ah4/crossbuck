@@ -1,0 +1,81 @@
+# エラー画面
+
+## エラー画面を指定する
+
+エラー画面は、`createApp` の `error` で指定します。
+
+```ts
+// pages.ts
+export const pages = import.meta.glob(["/pages/**/*.tsx", "/errors/*.tsx"])
+```
+
+```ts
+// server.ts
+import { createApp } from "crossbuck"
+import { pages } from "./pages"
+
+const app = createApp(pages, { error: "/errors/error.tsx" })
+```
+
+```ts
+// client.ts
+import { hydrate } from "crossbuck/client"
+import { pages } from "./pages"
+
+hydrate(pages)
+```
+
+- エラー画面のファイルは `pages.ts` の `import.meta.glob` に含め、そのキー(`/errors/error.tsx` のように `/` から始まるパス)を `error` に渡します
+
+## エラー画面のファイル
+
+エラー画面は、ページと同じように `GET` をexportし、`render()` を返します。
+
+```tsx
+// errors/error.tsx
+import { render, type ErrorHandlerContext } from "crossbuck"
+
+export const GET = ({ status }: ErrorHandlerContext) => render(ErrorPage, { status })
+
+const ErrorPage = ({ status }: { status: number }) => <h1>{status === 404 ? "ページが見つかりません" : "エラーが起きました"}</h1>
+```
+
+`GET` は、ページの `{ request, params }` に加えて、次のものを受け取ります。`params` は空です。
+
+- `status`: エラーのステータス
+- `cause`(実装予定): ハンドラや描画で例外が起きたとき(500)のエラー。devでも本番でも渡します。それ以外は `undefined`
+
+`render()` で `status` を指定しなければ、エラーの `status` を使います。`Response` を返せば、そのまま返します。
+
+## エラー画面を表示する場面
+
+| 場面 | `status` |
+|---|---|
+| パスがどのページにも一致しない | 404 |
+| ハンドラが `error(status)` を返した(実装予定) | 指定したステータス |
+| そのメソッドのハンドラも `ALL` もない | 405 |
+| パスのパーセントエンコードが壊れている | 400 |
+| ハンドラや描画で例外が起きた | 500 |
+
+## error()(実装予定)
+
+ハンドラから `error(status)` を返すと、エラー画面をそのステータスで表示します。
+
+```ts
+import { error, render } from "crossbuck"
+
+export const GET = async ({ params }) => {
+  const user = await findUser(params.id)
+  return user ? render(UserPage, { user }) : error(404)
+}
+```
+
+## errorを指定しないとき
+
+`error` を指定しなければ、Crossbuckが用意した簡単なエラー画面を表示します。devでは、500のときにスタックトレースも表示します。
+
+エラー画面の中で例外が起きたときも、Crossbuckのエラー画面を500で表示します。
+
+## ログ
+
+ハンドラや描画で例外が起きたときと、エラー画面の中で例外が起きたときは、そのエラーを `console.error` でログに出します。

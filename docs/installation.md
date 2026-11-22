@@ -1,0 +1,157 @@
+# インストール
+
+## create-crossbuckで作る(実装予定)
+
+```sh
+npm create crossbuck@latest my-app
+```
+
+## 手動で用意する
+
+### 1. パッケージを入れる
+
+Node.js 24以上が必要です。
+
+```sh
+npm install crossbuck react react-dom
+npm install -D vite typescript @types/react @types/react-dom
+```
+
+`crossbuck` は、`react`、`react-dom`、`vite` をpeerDependenciesとして使います。
+
+### 2. package.json
+
+`"type": "module"` を指定し、スクリプトを足します。
+
+```json
+{
+  "type": "module",
+  "scripts": {
+    "dev": "crossbuck dev",
+    "build": "crossbuck build",
+    "start": "crossbuck start"
+  }
+}
+```
+
+`crossbuck build` が出力するサーバーのファイルはESモジュールなので、`"type": "module"` が必要です。
+
+### 3. ページの一覧を書く
+
+ページ(と、使うならエラー画面)を `import.meta.glob` で読み込むファイルを1つ作ります。ファイルの名前と場所は自由です。
+
+```ts
+// pages.ts
+export const pages = import.meta.glob("/pages/**/*.tsx")
+```
+
+`import.meta.glob` のパターンはこのファイルにだけ書き、サーバーとブラウザの入口はここからimportします。パターンには次の制限があります。
+
+- 文字列のリテラルか、文字列のリテラルの配列で書きます。変数は使えません
+- `/`(rootから)、`./`、`../`(このファイルのあるディレクトリから)のどれかで始めます
+- `!` で始めると、一致したファイルを除きます
+- オプションのうち、`base`、`exhaustive`、`caseSensitive` は使えません
+- `eager: true` は付けません。付けなければページごとに別のファイルに分かれ、ブラウザは開いたページの分だけを読み込みます
+
+パスを持つのは、このうち `pages/` 内のファイルです。
+
+### 4. サーバーの入口を書く
+
+```ts
+// server.ts
+import { createApp } from "crossbuck"
+import { pages } from "./pages"
+
+const app = createApp(pages)
+
+export default { fetch: app.fetch }
+```
+
+`fetch` を持つオブジェクトをdefault exportします。ミドルウェアや静的ファイルの配信は、`app.fetch` を包んでここに書きます。
+
+### 5. ブラウザの入口を書く
+
+```ts
+// client.ts
+import { hydrate } from "crossbuck/client"
+import { pages } from "./pages"
+
+hydrate(pages)
+```
+
+グローバルなCSSの読み込みや、ブラウザだけで行う初期化もここに書きます。
+
+### 6. vite.config.ts
+
+`crossbuck()` をプラグインに入れ、3つのファイルの場所をrootからの相対パスで渡します。
+
+```ts
+// vite.config.ts
+import { crossbuck } from "crossbuck/vite"
+import { defineConfig } from "vite"
+
+export default defineConfig({
+  plugins: [
+    crossbuck({
+      pages: "./pages.ts",
+      server: "./server.ts",
+      client: "./client.ts",
+    }),
+  ],
+})
+```
+
+- `pages`: ページの一覧のファイル。`crossbuck()` は、このファイルの `import.meta.glob` のパターンに一致するファイルだけを変換し、ブラウザ向けのコードからハンドラを取り除きます。devでこのファイルを書き換えると、パターンを読み直してブラウザを再読み込みします
+- `server`: サーバーの入口。`crossbuck build` は、ここからサーバー向けの出力を作ります
+- `client`: ブラウザの入口。HTMLは、ここを読み込む `<script>` を含みます
+
+`crossbuck dev` と `crossbuck build` は、このプラグインが入っていなければエラーで止まります。
+
+### 7. tsconfig.json
+
+```json
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "types": ["vite/client"]
+  }
+}
+```
+
+`import.meta.glob` と `import.meta.env` の型は、`vite/client` にあります。
+
+### 8. 最初のページを書いて起動する
+
+```tsx
+// pages/index.tsx
+import { render } from "crossbuck"
+
+export const GET = () => render(HomePage, { message: "Hello, Crossbuck!" })
+
+const HomePage = ({ message }: { message: string }) => <h1>{message}</h1>
+```
+
+```sh
+npm run dev
+```
+
+`http://localhost:3000` で表示されます。
+
+### ここまでのファイル
+
+```
+my-app/
+├─ package.json
+├─ tsconfig.json
+├─ vite.config.ts
+├─ pages.ts
+├─ server.ts
+├─ client.ts
+└─ pages/
+   └─ index.tsx
+```

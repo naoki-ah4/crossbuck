@@ -92,7 +92,7 @@ const api = new Hono().basePath("/api")
 export const ALL = ({ request }) => api.fetch(request)
 ```
 
-ハンドラから `notFound()` を返すと、エラー画面を404で表示します。
+ハンドラから `error(status)` を返すと、エラー画面をそのステータスで表示します。
 
 ### render
 
@@ -101,7 +101,7 @@ render(Component, props, { layout, status, headers })
 ```
 
 - `Component`: 描画するコンポーネント
-- `props`: コンポーネントに渡す値。ブラウザへ送るので、JSONにできる値に限ります
+- `props`: コンポーネントに渡す値
 - `layout`: 包むレイアウト。省略すればレイアウトなし
 
 ### レイアウト
@@ -136,13 +136,13 @@ const app = createApp(pages, { error: "/errors/error.tsx" })
 
 ```tsx
 // errors/error.tsx
-export const GET = ({ status, error }) => {
-  const stack = import.meta.env.DEV ? error?.stack : undefined
+export const GET = ({ status, cause }) => {
+  const stack = import.meta.env.DEV ? cause?.stack : undefined
   return render(ErrorPage, { status, stack }, { status })
 }
 ```
 
-エラー画面は、ページと同じように `GET` をexportします。引数には `status` が加わり、ハンドラで例外が起きたときは `error` も渡されます。`error` は本番でも渡されるので、スタックトレースのように見せてはいけない情報は、例のように自分で出し分けます。どのページにも一致しない(404)、メソッドのハンドラがない(405)、URLが不正(400)、例外が起きた(500)のいずれでも、このハンドラが呼ばれます。
+エラー画面は、ページと同じように `GET` をexportします。引数には `status` が加わり、ハンドラで例外が起きたときは `cause` も渡されます。`cause` は本番でも渡されるので、スタックトレースのように見せてはいけない情報は、例のように自分で出し分けます。どのページにも一致しない(404)、メソッドのハンドラがない(405)、URLが不正(400)、例外が起きた(500)のいずれでも、このハンドラが呼ばれます。
 
 `error` を指定しなければ、Crossbuckが用意した簡単なエラー画面を表示します。devでは、500のときにスタックトレースも表示します。
 
@@ -226,9 +226,9 @@ dist/
 ## 始め方(予定)
 
 ```sh
-pnpm create crossbuck my-app
+npm create crossbuck@latest my-app
 cd my-app
-pnpm dev
+npm run dev
 ```
 
 生成される `package.json` には次のスクリプトが入ります。
@@ -247,11 +247,8 @@ pnpm dev
 `xbuck` はその他のコマンドを短く呼ぶためのスクリプトです。フレームワークの機能ではなく、あなたのプロジェクトに書かれたただの1行なので、消しても名前を変えても構いません。
 
 ```sh
-pnpm xbuck dev --port 4000
-npm run xbuck -- dev --port 4000   # npmではフラグの前に -- が必要
+npm run xbuck -- dev --port 4000
 ```
-
-npm、pnpm、yarn、bunのどれでも使えます。
 
 ## 名前の由来
 

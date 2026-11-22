@@ -1,0 +1,47 @@
+# 遷移
+
+`crossbuck/client` の `<Link>` と `navigate()` は、ページを読み直さずに遷移します。
+
+```tsx
+import { Link } from "crossbuck/client"
+
+<Link href="/users/1">ユーザー1</Link>
+```
+
+## Link
+
+| Prop | 型 | 必須 |
+|---|---|:---:|
+| `href` | `string` | ✅ |
+
+ほかに、`<a>` と同じpropsを受け取ります。`onClick` で `event.preventDefault()` すると、遷移しません。
+
+## navigate()
+
+```ts
+import { navigate } from "crossbuck/client"
+
+await navigate("/users/1")
+await navigate("/login", { replace: true })
+```
+
+| 引数 | 型 | 必須 |
+|---|---|:---:|
+| `url` | `string` | ✅ |
+| `options.replace` | `boolean` | |
+
+`replace` は、**省略すると `false`** です。`true` にすると、履歴を積まずに今のエントリーを置き換えます。
+
+## その他
+
+### 遷移のリクエスト
+
+遷移のリクエストには、`X-Crossbuck-Navigation` ヘッダーが付きます。
+
+### 遷移先がページでないとき
+
+遷移先のハンドラが `render()` 以外のHTMLを返したときは、そのHTMLを表示します。HTMLでもないときは、そのURLをブラウザで開き直します。このとき、`GET` は2回呼ばれます。
+
+### スクロール
+
+遷移すると、ページの一番上を表示します。戻る・進むでは、そのページを離れたときの位置に戻します。

@@ -1,0 +1,68 @@
+# ルーティング
+
+## ファイルとパス
+
+`pages/` 内のファイルの場所が、そのページのパスになります。拡張子(`.ts`、`.tsx`、`.js`、`.jsx`)は除き、`index` はそのディレクトリ自体を指します。
+
+| ファイル | パス |
+|---|---|
+| `pages/index.tsx` | `/` |
+| `pages/about.tsx` | `/about` |
+| `pages/users/index.tsx` | `/users` |
+| `pages/users/[id].tsx` | `/users/[id]` |
+| `pages/docs/[...slug].tsx` | `/docs/[...slug]` |
+
+パスを持つのは、`pages.ts` で読み込んだファイルのうち `pages/` 内にあるものだけです。エラー画面のように `pages/` の外に置いたファイルは、読み込んでもパスを持ちません。
+
+## 動的なセグメント
+
+### `[id]`
+
+空でない1つのセグメントに一致し、その値が `params` に入ります。
+
+```ts
+// pages/users/[id].tsx
+export const GET = ({ params }) => {
+  params.id // /users/42 なら "42"
+}
+```
+
+### `[...slug]`
+
+空のセグメントも含めて1つ以上のセグメントに一致し、残りのセグメントを `/` でつないだ文字列が `params` に入ります。`/docs/a//b` なら `"a//b"` です。
+
+```ts
+// pages/docs/[...slug].tsx
+export const GET = ({ params }) => {
+  params.slug // /docs/guide/routing なら "guide/routing"
+}
+```
+
+`[...slug]` は最後のセグメントにしか書けません。`pages/[...slug]/edit.tsx` のように途中に書くと、エラーになります。
+
+## 優先順位
+
+リクエストのパスに複数のページが一致するときは、ページのパスを左から1セグメントずつ比べ、最初に違う位置で次の順に優先します。
+
+1. 静的なセグメント(`new`)
+2. `[id]`
+3. `[...slug]`
+
+| ページ | `/users/new` | `/users/42` | `/users/42/posts` |
+|---|:---:|:---:|:---:|
+| `pages/users/new.tsx` | ✅ | | |
+| `pages/users/[id].tsx` | | ✅ | |
+| `pages/users/[...slug].tsx` | | | ✅ |
+
+### パスが同じページ
+
+パスが同じページが2つあると、優先順位で決められないため、エラーになります。パラメーターの名前は比べません。
+
+- `pages/about.tsx` と `pages/about/index.tsx`(どちらも `/about`)
+- `pages/users/[id].tsx` と `pages/users/[userId].tsx`(どちらも `/users/[ ]`)
+
+## リクエストのパスの扱い
+
+末尾の `/` は無視します。`/users/` は `/users` と同じです。
+
+`/` で分けたセグメントごとにデコードしてから、ページのパスと比べます。`params` にも、デコードした値が入ります。`/users/john%20doe` なら `params.id` は `"john doe"` です。

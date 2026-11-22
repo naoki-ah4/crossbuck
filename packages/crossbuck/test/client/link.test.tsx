@@ -34,7 +34,7 @@ const LinksPage = ({ label }: { label: string }): ReactNode => (
   </nav>
 )
 
-const { open, navigationRequests } = createClientTest({
+const { open, navigationRequests, requests } = createClientTest({
   "/pages/index.tsx": page({
     GET: () => render(LinksPage, { label: "index" }),
     __crossbuckComponents: { LinksPage },
@@ -50,15 +50,22 @@ type ClickResult = {
 }
 
 const click = async (id: string, init: MouseEventInit = {}): Promise<ClickResult> => {
-  const result: ClickResult = { defaultPrevented: false }
+  const link = document.getElementById(id)
+  if (!link) {
+    throw new Error(`#${id} is not rendered`)
+  }
+  const result: { defaultPrevented: boolean | undefined } = { defaultPrevented: undefined }
   const recordAndStopBrowserNavigation = (event: Event) => {
     result.defaultPrevented = event.defaultPrevented
     event.preventDefault()
   }
   document.addEventListener("click", recordAndStopBrowserNavigation, { once: true })
-  document.getElementById(id)?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...init }))
+  link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...init }))
   await settle()
-  return result
+  if (result.defaultPrevented === undefined) {
+    throw new Error(`the click on #${id} did not reach the document`)
+  }
+  return { defaultPrevented: result.defaultPrevented }
 }
 
 describe("Link", () => {
@@ -84,7 +91,7 @@ describe("Link", () => {
   ])("%sを押したクリックはブラウザに任せる", async (_, init) => {
     await open("/")
     expect(await click("plain", init)).toEqual({ defaultPrevented: false })
-    expect(navigationRequests()).toEqual([])
+    expect(requests()).toEqual([])
   })
 
   test.each([
@@ -95,12 +102,12 @@ describe("Link", () => {
   ])("%sはブラウザに任せる", async (_, id) => {
     await open("/")
     expect(await click(id)).toEqual({ defaultPrevented: false })
-    expect(navigationRequests()).toEqual([])
+    expect(requests()).toEqual([])
   })
 
   test("onClickでpreventDefaultしたら遷移しない", async () => {
     await open("/")
     expect(await click("prevented")).toEqual({ defaultPrevented: true })
-    expect(navigationRequests()).toEqual([])
+    expect(requests()).toEqual([])
   })
 })

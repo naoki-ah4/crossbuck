@@ -91,12 +91,22 @@ describe("ページへの遷移", () => {
     expect(navigationRequests()).toEqual(["/users/2"])
   })
 
-  test("replaceを指定すると履歴を積まずにURLを置き換える", async () => {
+  test("replaceを指定すると、履歴を積まずにURLと表示を置き換える", async () => {
     await open("/users/1")
     const historyLength = history.length
     await navigate("/users/2", { replace: true })
+    expect(heading()).toBe("user 2")
     expect(location.pathname).toBe("/users/2")
     expect(history.length).toBe(historyLength)
+  })
+
+  test("replaceで置き換えた前のページには、戻っても戻らない", async () => {
+    await open("/users/1")
+    await navigate("/users/2")
+    await navigate("/users/3", { replace: true })
+    history.back()
+    await vi.waitFor(() => expect(heading()).toBe("user 1"))
+    expect(location.pathname).toBe("/users/1")
   })
 
   test("同じレイアウトなら状態を保ち、ページの状態はURLが変われば作り直す", async () => {
@@ -123,7 +133,7 @@ describe("ページへの遷移", () => {
     expect(location.pathname).toBe("/users/1")
   })
 
-  test("遷移が重なったら最後に始めた遷移だけを描画する", async () => {
+  test("遷移が重なり、古い遷移の応答があとに届いても、最後に始めた遷移だけを描画する", async () => {
     await open("/users/1")
     const slowNavigation = navigate("/slow/a")
     await vi.waitFor(() => expect(slowResponses.release.has("a")).toBe(true))
@@ -132,6 +142,24 @@ describe("ページへの遷移", () => {
     await slowNavigation
     expect(heading()).toBe("user 2")
     expect(location.pathname).toBe("/users/2")
+  })
+
+  test("遷移が重なり、古い遷移の応答が先に届いても、それを描画も履歴に積みもしない", async () => {
+    await open("/users/1")
+    const historyLength = history.length
+    const olderNavigation = navigate("/slow/a")
+    await vi.waitFor(() => expect(slowResponses.release.has("a")).toBe(true))
+    const newerNavigation = navigate("/slow/b")
+    await vi.waitFor(() => expect(slowResponses.release.has("b")).toBe(true))
+    slowResponses.release.get("a")?.()
+    await olderNavigation
+    expect(heading()).toBe("user 1")
+    expect(location.pathname).toBe("/users/1")
+    slowResponses.release.get("b")?.()
+    await newerNavigation
+    expect(heading()).toBe("user slow b")
+    expect(location.pathname).toBe("/slow/b")
+    expect(history.length).toBe(historyLength + 1)
   })
 })
 
@@ -172,5 +200,17 @@ describe("戻ると進む", () => {
     expect(location.pathname).toBe("/users/1")
     await settle()
     expect(navigationRequests()).toEqual(["/users/2", "/users/1"])
+  })
+
+  test("戻ったあとに進むと、次のページをもう一度受け取って描画する", async () => {
+    await open("/users/1")
+    await navigate("/users/2")
+    history.back()
+    await vi.waitFor(() => expect(heading()).toBe("user 1"))
+    history.forward()
+    await vi.waitFor(() => expect(heading()).toBe("user 2"))
+    expect(location.pathname).toBe("/users/2")
+    await settle()
+    expect(navigationRequests()).toEqual(["/users/2", "/users/1", "/users/2"])
   })
 })

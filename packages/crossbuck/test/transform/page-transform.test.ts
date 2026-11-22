@@ -45,6 +45,35 @@ const Page = ({ user }) => useState(user);
     expect(result).toContain("export const __crossbuckComponents = { Page };")
   })
 
+  test.each(["GET", "QUERY", "POST", "PUT", "PATCH", "DELETE"])(
+    "%s のハンドラと、そこからしか使われないimportを取り除く",
+    (method) => {
+      const code = `
+import { save } from "./server-only";
+export const ${method} = async () => save();
+export const shared = 1;
+`
+      const result = toClient(code)
+      expect(result).not.toContain(method)
+      expect(result).not.toContain("server-only")
+      expect(result).toContain("export const shared = 1;")
+    },
+  )
+
+  test("ハンドラとコンポーネントの両方が使うコードとimportは残す", () => {
+    const code = `
+import { formatName } from "./format";
+import { render } from "crossbuck";
+const greeting = (name) => formatName(name);
+export const GET = () => render(Page, { name: greeting("server") });
+const Page = ({ name }) => greeting(name);
+`
+    const result = toClient(code)
+    expect(result).not.toContain("export const GET")
+    expect(result).toContain(`import { formatName } from "./format";`)
+    expect(result).toContain("const greeting = (name) => formatName(name);")
+  })
+
   test("内側のスコープで同じ名前を使っていても、トップレベルのimportは消す", () => {
     const code = `
 import { db } from "./db";

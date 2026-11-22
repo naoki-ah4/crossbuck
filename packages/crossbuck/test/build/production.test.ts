@@ -83,6 +83,7 @@ describe("crossbuck build", () => {
   test("HTMLが指すファイルはすべてクライアントの出力にある", async () => {
     const html = await homeHtml()
     const referencedUrls = [...moduleScriptSources(html), ...modulePreloadHrefs(html)]
+    expect(referencedUrls).not.toEqual([])
     expect(referencedUrls.filter((url) => !existsSync(clientFile(url)))).toEqual([])
   })
 
@@ -93,6 +94,7 @@ describe("crossbuck build", () => {
 
   test("ブラウザ向けのファイルにサーバー専用のコードを含めない", async () => {
     const contents = await clientAssetContents()
+    expect(contents).not.toEqual([])
     expect(contents.some((content) => content.includes("SERVER_ONLY_USERS_MODULE"))).toBe(false)
   })
 

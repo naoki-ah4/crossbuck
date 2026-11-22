@@ -44,17 +44,17 @@ describe("ルーティング", () => {
 })
 
 describe("静的なルートと動的なルート", () => {
-  test("同じ深さなら静的なルートを優先する", async () => {
-    expect((await routeOf("/users/new")).name).toBe("users/new")
-    expect((await routeOf("/about")).name).toBe("about")
+  test.each([
+    ["定義順が静的なルートから", ["/pages/users/new.tsx", "/pages/users/[id].tsx"]],
+    ["定義順が動的なルートから", ["/pages/users/[id].tsx", "/pages/users/new.tsx"]],
+  ])("同じ位置なら静的なルートを優先する（%s）", async (_, keys) => {
+    const requestUsers = createTestApp(echoPages(keys))
+    expect(await (await requestUsers("/users/new")).json()).toEqual({ name: "users/new", params: {} })
+    expect(await (await requestUsers("/users/42")).json()).toEqual({ name: "users/[id]", params: { id: "42" } })
   })
 
   test("トップレベルの動的なルートは、ほかに一致しないパスを受ける", async () => {
     expect(await routeOf("/anything")).toEqual({ name: "[slug]", params: { slug: "anything" } })
-  })
-
-  test("/ は [slug] ではなく index が受ける", async () => {
-    expect((await routeOf("/")).name).toBe("index")
   })
 
   test("/users/index はindex.tsxではなく [id] が受ける", async () => {

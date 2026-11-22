@@ -1,6 +1,6 @@
 import { isBuiltin } from "node:module"
 import { isReferenceIdentifier, ScopeTracker, walk } from "oxc-walker"
-import { parseSync, Visitor, type ESTree } from "rolldown/utils"
+import { parseSync, Visitor, type ESTree } from "vite"
 import { componentsExportName, isHttpMethod } from "./page-module.js"
 
 type Edit = {

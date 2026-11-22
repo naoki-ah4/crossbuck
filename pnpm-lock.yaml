@@ -208,9 +208,6 @@ importers:
       oxc-walker:
         specifier: 1.1.1
         version: 1.1.1(@oxc-project/types@0.156.0)(rolldown@1.2.19)
-      rolldown:
-        specifier: 1.2.19
-        version: 1.2.19
     devDependencies:
       '@types/react':
         specifier: ^19.3.0

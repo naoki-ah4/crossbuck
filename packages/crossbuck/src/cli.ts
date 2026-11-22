@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util"
+import { runBuild } from "./build.js"
 import { startDevServer } from "./dev.js"
+import { startServer } from "./start.js"
 
 const usage = "使い方: crossbuck <dev|build|start> [--port <番号>]"
 
@@ -16,9 +18,10 @@ const port = Number(values.port)
 
 if (command === "dev") {
   await startDevServer({ port })
-} else if (command === "build" || command === "start") {
-  console.error(`crossbuck ${command} はまだ実装されていません`)
-  process.exit(1)
+} else if (command === "build") {
+  await runBuild()
+} else if (command === "start") {
+  await startServer({ port })
 } else {
   console.log(usage)
   process.exit(command ? 1 : 0)

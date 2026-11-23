@@ -3,7 +3,7 @@
 ## render()
 
 ```ts
-render(Component, props, { layout, status, headers })
+render(Component, props, { layout, status, headers });
 ```
 
 - `Component`: 描画するコンポーネント
@@ -25,14 +25,14 @@ export const MainLayout = ({ children }) => (
     <nav>...</nav>
     {children}
   </main>
-)
+);
 ```
 
 ```ts
 // pages/users/[id].tsx
-import { MainLayout } from "../../layouts/main"
+import { MainLayout } from "../../layouts/main";
 
-export const GET = () => render(UserPage, props, { layout: MainLayout })
+export const GET = () => render(UserPage, props, { layout: MainLayout });
 ```
 
 ## include
@@ -40,12 +40,12 @@ export const GET = () => render(UserPage, props, { layout: MainLayout })
 `render()` のコンポーネントと `layout` は、名前で直接書きます。変数や関数を通して渡すときは、渡すものをページファイルから `include` という名前の配列でexportします。
 
 ```tsx
-import { render } from "crossbuck"
-import { AdminLayout, MainLayout } from "../layouts"
+import { render } from "crossbuck";
+import { AdminLayout, MainLayout } from "../layouts";
 
-export const include = [AdminLayout, MainLayout]
+export const include = [AdminLayout, MainLayout];
 
-export const GET = ({ request }) => render(UserPage, props, { layout: chooseLayout(request) })
+export const GET = ({ request }) => render(UserPage, props, { layout: chooseLayout(request) });
 ```
 
 `render()` に渡したものが、名前で直接書いたものにも `include` に並べたものにもなければ、エラーになります。

@@ -1,4 +1,3 @@
-
 # 開発ガイドライン
 
 このドキュメントには、このリポジトリの開発に関するガイドラインが含まれています。開発者は日本人であるため、PR や Issue の内容は日本語で記載してください。
@@ -17,14 +16,14 @@ Crossbuck は「普通に書ける React フレームワーク」です。RSC �
 
 pnpm のワークスペースです。
 
-| 場所 | 内容 |
-|---|---|
-| `packages/crossbuck` | フレームワーク本体。npm に公開するパッケージ |
-| `packages/create-crossbuck` | `npm create crossbuck` でプロジェクトを作るパッケージ |
-| `examples/` | Crossbuck を使うアプリの例 |
-| `tools/` | リポジトリの開発で使う設定。`tools/eslint-config` は ESLint の設定とカスタムルール |
-| `docs/` | 利用者向けのドキュメント |
-| `README.md` | Crossbuck の考え方と全体の仕様 |
+| 場所                        | 内容                                                                               |
+| --------------------------- | ---------------------------------------------------------------------------------- |
+| `packages/crossbuck`        | フレームワーク本体。npm に公開するパッケージ                                       |
+| `packages/create-crossbuck` | `npm create crossbuck` でプロジェクトを作るパッケージ                              |
+| `examples/`                 | Crossbuck を使うアプリの例                                                         |
+| `tools/`                    | リポジトリの開発で使う設定。`tools/eslint-config` は ESLint の設定とカスタムルール |
+| `docs/`                     | 利用者向けのドキュメント                                                           |
+| `README.md`                 | Crossbuck の考え方と全体の仕様                                                     |
 
 ### packages/crossbuck
 
@@ -119,7 +118,9 @@ pnpm のワークスペースです。
   - getter/setter
 
 ### コメント
+
 コメントが要るコードは2流、コメントが無くとも読めるコードが1流。ただし、コメントが無い読めないコードは5流
+
 - 原則コメントは書かない
   - 書かなくても良いコードを目指す。多少関数名や変数名を長くしても良い
 - 非自明な処理にはコメントを記載しても良い

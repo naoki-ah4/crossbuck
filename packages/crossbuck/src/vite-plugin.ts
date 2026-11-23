@@ -1,95 +1,98 @@
-import { readFile } from "node:fs/promises"
-import path from "node:path"
-import type { Plugin, ResolvedConfig, Rolldown } from "vite"
-import { createPageMatcher, readPagePatterns, type PageMatcher } from "./page-patterns.js"
-import { transformPageModule } from "./page-transform.js"
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import type { Plugin, ResolvedConfig, Rolldown } from "vite";
+import { createPageMatcher, readPagePatterns, type PageMatcher } from "./page-patterns.js";
+import { transformPageModule } from "./page-transform.js";
 
-const documentModuleId = "virtual:crossbuck/document"
-const resolvedDocumentModuleId = `\0${documentModuleId}`
-export const serverEntryModuleId = "virtual:crossbuck/server-entry"
-const resolvedServerEntryModuleId = `\0${serverEntryModuleId}`
+const documentModuleId = "virtual:crossbuck/document";
+const resolvedDocumentModuleId = `\0${documentModuleId}`;
+export const serverEntryModuleId = "virtual:crossbuck/server-entry";
+const resolvedServerEntryModuleId = `\0${serverEntryModuleId}`;
 
-export const defaultOutDir = "dist"
+export const defaultOutDir = "dist";
 
 export type OutputDirectories = {
-  client: string
-  server: string
-}
+  client: string;
+  server: string;
+};
 
 export const outputDirectories = (outDir: string): OutputDirectories => ({
   client: path.join(outDir, "client"),
   server: path.join(outDir, "server"),
-})
+});
 
 export type CrossbuckPluginOptions = {
   /** import.meta.globでページとエラー画面を読み込むファイル。rootからの相対パス */
-  pages: string
+  pages: string;
   /** サーバーの入口。rootからの相対パス */
-  server: string
+  server: string;
   /** ブラウザの入口。rootからの相対パス */
-  client: string
-}
+  client: string;
+};
 
-export const pluginName = "crossbuck"
+export const pluginName = "crossbuck";
 
 export const assertCrossbuckPlugin = (config: Pick<ResolvedConfig, "plugins">): void => {
   if (!config.plugins.some((plugin) => plugin.name === pluginName)) {
     throw new Error(
       `Add crossbuck() to the plugins in vite.config.ts, e.g. plugins: [crossbuck({ pages: "./pages.ts", server: "./server.ts", client: "./client.ts" })]`,
-    )
+    );
   }
-}
+};
 
 const readPagesFile = async (pagesFile: string): Promise<string> => {
   try {
-    return await readFile(pagesFile, "utf8")
+    return await readFile(pagesFile, "utf8");
   } catch {
-    throw new Error(`The pages file ${pagesFile} given to crossbuck() was not found`)
+    throw new Error(`The pages file ${pagesFile} given to crossbuck() was not found`);
   }
-}
+};
 
 const loadPageMatcher = async (pagesFile: string, root: string): Promise<PageMatcher> =>
-  createPageMatcher(readPagePatterns(await readPagesFile(pagesFile), pagesFile), root, pagesFile)
+  createPageMatcher(readPagePatterns(await readPagesFile(pagesFile), pagesFile), root, pagesFile);
 
 const toRootRelativePath = (root: string, file: string): string =>
-  path.relative(root, file).split(path.sep).join(path.posix.sep)
+  path.relative(root, file).split(path.sep).join(path.posix.sep);
 
 const devClientEntryTags = (clientEntry: string): string =>
-  `<script type="module" src="/@vite/client"></script><script type="module" src="/${clientEntry}"></script>`
+  `<script type="module" src="/@vite/client"></script><script type="module" src="/${clientEntry}"></script>`;
 
 type ClientEntryOutput = {
-  file: string
-  imports: readonly string[]
-  css: readonly string[]
-}
+  file: string;
+  imports: readonly string[];
+  css: readonly string[];
+};
 
-const findClientEntryOutput = (bundle: Rolldown.OutputBundle, clientEntryFile: string): ClientEntryOutput | undefined => {
+const findClientEntryOutput = (
+  bundle: Rolldown.OutputBundle,
+  clientEntryFile: string,
+): ClientEntryOutput | undefined => {
   const chunk = Object.values(bundle).find(
     (output) => output.type === "chunk" && output.isEntry && output.facadeModuleId === clientEntryFile,
-  )
+  );
   return chunk?.type === "chunk"
     ? { file: chunk.fileName, imports: chunk.imports, css: [...(chunk.viteMetadata?.importedCss ?? [])] }
-    : undefined
-}
+    : undefined;
+};
 
 const buildClientEntryTags = ({ file, imports, css }: ClientEntryOutput, base: string): string => {
-  const styles = css.map((cssFile) => `<link rel="stylesheet" href="${base}${cssFile}">`)
-  const preloads = imports.map((importedFile) => `<link rel="modulepreload" href="${base}${importedFile}">`)
-  return [...styles, ...preloads, `<script type="module" src="${base}${file}"></script>`].join("")
-}
+  const styles = css.map((cssFile) => `<link rel="stylesheet" href="${base}${cssFile}">`);
+  const preloads = imports.map((importedFile) => `<link rel="modulepreload" href="${base}${importedFile}">`);
+  return [...styles, ...preloads, `<script type="module" src="${base}${file}"></script>`].join("");
+};
 
 export const crossbuck = ({ pages, server, client }: CrossbuckPluginOptions): Plugin => {
   const state: {
-    root: string
-    base: string
-    command: "build" | "serve"
-    directories: OutputDirectories
-    pagesFile: string
-    serverEntryFile: string
-    clientEntryFile: string
-    clientEntry: string
-    clientEntryOutput: ClientEntryOutput | undefined
-    isPage: PageMatcher
+    root: string;
+    base: string;
+    command: "build" | "serve";
+    directories: OutputDirectories;
+    pagesFile: string;
+    serverEntryFile: string;
+    clientEntryFile: string;
+    clientEntry: string;
+    clientEntryOutput: ClientEntryOutput | undefined;
+    isPage: PageMatcher;
   } = {
     root: "",
     base: "/",
@@ -101,13 +104,13 @@ export const crossbuck = ({ pages, server, client }: CrossbuckPluginOptions): Pl
     clientEntry: "",
     clientEntryOutput: undefined,
     isPage: () => false,
-  }
+  };
   return {
     name: pluginName,
     sharedDuringBuild: true,
     config: (userConfig, { command }) => {
-      const root = path.resolve(userConfig.root ?? process.cwd())
-      state.directories = outputDirectories(userConfig.build?.outDir ?? defaultOutDir)
+      const root = path.resolve(userConfig.root ?? process.cwd());
+      state.directories = outputDirectories(userConfig.build?.outDir ?? defaultOutDir);
       return {
         ssr: { noExternal: command === "build" ? true : ["crossbuck"] },
         environments: {
@@ -119,74 +122,76 @@ export const crossbuck = ({ pages, server, client }: CrossbuckPluginOptions): Pl
           },
           ssr: {
             define:
-              command === "build" ? { "process.env.NODE_ENV": JSON.stringify(process.env.NODE_ENV ?? "production") } : {},
+              command === "build"
+                ? { "process.env.NODE_ENV": JSON.stringify(process.env.NODE_ENV ?? "production") }
+                : {},
             build: {
               outDir: state.directories.server,
               rolldownOptions: { input: { index: path.resolve(root, server) } },
             },
           },
         },
-      }
+      };
     },
     configResolved: async (config) => {
-      state.root = config.root
-      state.base = config.base
-      state.command = config.command
-      state.pagesFile = path.resolve(config.root, pages)
-      state.serverEntryFile = path.resolve(config.root, server)
-      state.clientEntryFile = path.resolve(config.root, client)
-      state.clientEntry = toRootRelativePath(config.root, state.clientEntryFile)
-      state.isPage = await loadPageMatcher(state.pagesFile, config.root)
+      state.root = config.root;
+      state.base = config.base;
+      state.command = config.command;
+      state.pagesFile = path.resolve(config.root, pages);
+      state.serverEntryFile = path.resolve(config.root, server);
+      state.clientEntryFile = path.resolve(config.root, client);
+      state.clientEntry = toRootRelativePath(config.root, state.clientEntryFile);
+      state.isPage = await loadPageMatcher(state.pagesFile, config.root);
     },
     configureServer: (server) => {
-      server.watcher.add(state.pagesFile)
+      server.watcher.add(state.pagesFile);
       server.watcher.on("change", async (file) => {
         if (path.resolve(file) !== state.pagesFile) {
-          return
+          return;
         }
-        state.isPage = await loadPageMatcher(state.pagesFile, state.root)
+        state.isPage = await loadPageMatcher(state.pagesFile, state.root);
         for (const environment of Object.values(server.environments)) {
-          environment.moduleGraph.invalidateAll()
+          environment.moduleGraph.invalidateAll();
         }
-        server.ws.send({ type: "full-reload" })
-      })
+        server.ws.send({ type: "full-reload" });
+      });
     },
     resolveId: (id) => {
       if (id === documentModuleId) {
-        return resolvedDocumentModuleId
+        return resolvedDocumentModuleId;
       }
-      return id === serverEntryModuleId ? resolvedServerEntryModuleId : undefined
+      return id === serverEntryModuleId ? resolvedServerEntryModuleId : undefined;
     },
     load: async (id) => {
       if (id === resolvedServerEntryModuleId) {
-        return `export { default } from ${JSON.stringify(state.serverEntryFile)}`
+        return `export { default } from ${JSON.stringify(state.serverEntryFile)}`;
       }
       if (id !== resolvedDocumentModuleId) {
-        return undefined
+        return undefined;
       }
       if (state.command === "serve") {
-        return `export const clientEntryTags = ${JSON.stringify(devClientEntryTags(state.clientEntry))}`
+        return `export const clientEntryTags = ${JSON.stringify(devClientEntryTags(state.clientEntry))}`;
       }
       if (!state.clientEntryOutput) {
-        throw new Error(`Build the client before the server: the output of ${state.clientEntry} was not found`)
+        throw new Error(`Build the client before the server: the output of ${state.clientEntry} was not found`);
       }
-      return `export const clientEntryTags = ${JSON.stringify(buildClientEntryTags(state.clientEntryOutput, state.base))}`
+      return `export const clientEntryTags = ${JSON.stringify(buildClientEntryTags(state.clientEntryOutput, state.base))}`;
     },
     generateBundle(_, bundle) {
       if (this.environment.config.consumer !== "client") {
-        return
+        return;
       }
-      state.clientEntryOutput = findClientEntryOutput(bundle, state.clientEntryFile)
+      state.clientEntryOutput = findClientEntryOutput(bundle, state.clientEntryFile);
     },
     transform: {
       filter: { id: /\.[jt]sx?(\?.*)?$/ },
       handler(code, id) {
         if (!state.isPage(id)) {
-          return undefined
+          return undefined;
         }
-        const environment = this.environment.config.consumer === "server" ? "server" : "client"
-        return { code: transformPageModule(id, code, environment), map: null }
+        const environment = this.environment.config.consumer === "server" ? "server" : "client";
+        return { code: transformPageModule(id, code, environment), map: null };
       },
     },
-  }
-}
+  };
+};

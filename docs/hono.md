@@ -8,20 +8,20 @@
 
 ```ts
 // server.ts
-import { Hono } from "hono"
-import { logger } from "hono/logger"
-import { createApp, crossbuckNotFoundHandler } from "crossbuck"
-import { pages, root } from "./pages"
+import { Hono } from "hono";
+import { logger } from "hono/logger";
+import { createApp, crossbuckNotFoundHandler } from "crossbuck";
+import { pages, root } from "./pages";
 
-const crossbuck = createApp(pages, { root })
+const crossbuck = createApp(pages, { root });
 
-const app = new Hono()
-app.use(logger())
-app.get("/health", (c) => c.text("ok"))
-app.route("/", crossbuck)
-app.notFound(crossbuckNotFoundHandler(crossbuck))
+const app = new Hono();
+app.use(logger());
+app.get("/health", (c) => c.text("ok"));
+app.route("/", crossbuck);
+app.notFound(crossbuckNotFoundHandler(crossbuck));
 
-export default app
+export default app;
 ```
 
 - ミドルウェアは、`app.route()` より前に親のappに `use` します
@@ -37,11 +37,11 @@ export default app
 
 ```ts
 // pages/me.tsx
-import type { Handler } from "crossbuck"
+import type { Handler } from "crossbuck";
 
-type AppEnv = { Variables: { user: User } }
+type AppEnv = { Variables: { user: User } };
 
-export const GET: Handler<AppEnv> = ({ c }) => render(MePage, { user: c.var.user })
+export const GET: Handler<AppEnv> = ({ c }) => render(MePage, { user: c.var.user });
 ```
 
 ## ベースパス
@@ -50,12 +50,12 @@ export const GET: Handler<AppEnv> = ({ c }) => render(MePage, { user: c.var.user
 
 ```ts
 // server.ts
-app.route("/blog", crossbuck)
+app.route("/blog", crossbuck);
 ```
 
 ```ts
 // client.ts
-hydrate(pages, { root, basePath: "/blog" })
+hydrate(pages, { root, basePath: "/blog" });
 ```
 
 - `hydrate()` の `basePath` には、`app.route()` に渡したものと同じパスを渡します

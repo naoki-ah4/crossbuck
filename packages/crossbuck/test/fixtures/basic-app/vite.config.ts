@@ -1,8 +1,8 @@
-import { fileURLToPath } from "node:url"
-import { defineConfig } from "vite"
-import { crossbuck } from "../../../src/vite-plugin.js"
+import { fileURLToPath } from "node:url";
+import { defineConfig } from "vite";
+import { crossbuck } from "../../../src/vite-plugin.js";
 
-const source = (file: string) => fileURLToPath(new URL(`../../../src/${file}`, import.meta.url))
+const source = (file: string) => fileURLToPath(new URL(`../../../src/${file}`, import.meta.url));
 
 export default defineConfig({
   plugins: [crossbuck({ pages: "./pages.ts", server: "./server.ts", client: "./client.ts" })],
@@ -24,4 +24,4 @@ export default defineConfig({
     },
   },
   logLevel: "silent",
-})
+});

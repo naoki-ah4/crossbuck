@@ -1,5 +1,5 @@
-import { Link } from "crossbuck/client"
-import type { ReactNode } from "react"
+import { Link } from "crossbuck/client";
+import type { ReactNode } from "react";
 
 export const MainLayout = ({ children }: { children: ReactNode }) => (
   <main>
@@ -7,4 +7,4 @@ export const MainLayout = ({ children }: { children: ReactNode }) => (
     <Link href="/plain">plain</Link>
     {children}
   </main>
-)
+);

@@ -6,24 +6,24 @@
 
 ```ts
 // pages.ts
-export const root = "/pages"
-export const pages = import.meta.glob(["/pages/**/*.tsx", "/errors/*.tsx"])
+export const root = "/pages";
+export const pages = import.meta.glob(["/pages/**/*.tsx", "/errors/*.tsx"]);
 ```
 
 ```ts
 // server.ts
-import { createApp } from "crossbuck"
-import { pages, root } from "./pages"
+import { createApp } from "crossbuck";
+import { pages, root } from "./pages";
 
-const app = createApp(pages, { root, error: "/errors/error.tsx" })
+const app = createApp(pages, { root, error: "/errors/error.tsx" });
 ```
 
 ```ts
 // client.ts
-import { hydrate } from "crossbuck/client"
-import { pages, root } from "./pages"
+import { hydrate } from "crossbuck/client";
+import { pages, root } from "./pages";
 
-hydrate(pages, { root })
+hydrate(pages, { root });
 ```
 
 - エラー画面のファイルは `pages.ts` の `import.meta.glob` に含め、そのキー(`/errors/error.tsx` のように `/` から始まるパス)を `error` に渡します
@@ -34,11 +34,13 @@ hydrate(pages, { root })
 
 ```tsx
 // errors/error.tsx
-import { render, type ErrorHandlerContext } from "crossbuck"
+import { render, type ErrorHandlerContext } from "crossbuck";
 
-export const GET = ({ status }: ErrorHandlerContext) => render(ErrorPage, { status })
+export const GET = ({ status }: ErrorHandlerContext) => render(ErrorPage, { status });
 
-const ErrorPage = ({ status }: { status: number }) => <h1>{status === 404 ? "ページが見つかりません" : "エラーが起きました"}</h1>
+const ErrorPage = ({ status }: { status: number }) => (
+  <h1>{status === 404 ? "ページが見つかりません" : "エラーが起きました"}</h1>
+);
 ```
 
 `GET` は、ページの `{ request, params, c }` に加えて、次のものを受け取ります。`params` は空です。
@@ -50,13 +52,13 @@ const ErrorPage = ({ status }: { status: number }) => <h1>{status === 404 ? "ペ
 
 ## エラー画面を表示する場面
 
-| 場面 | `status` |
-|---|---|
-| パスがどのページにも一致しない | 404 |
-| ハンドラが `error(status)` を返した | 指定したステータス |
-| ハンドラが `HTTPException` を投げた | `HTTPException` のステータス |
-| そのメソッドのハンドラも `ALL` もない | 405 |
-| ハンドラや描画で例外が起きた | 500 |
+| 場面                                  | `status`                     |
+| ------------------------------------- | ---------------------------- |
+| パスがどのページにも一致しない        | 404                          |
+| ハンドラが `error(status)` を返した   | 指定したステータス           |
+| ハンドラが `HTTPException` を投げた   | `HTTPException` のステータス |
+| そのメソッドのハンドラも `ALL` もない | 405                          |
+| ハンドラや描画で例外が起きた          | 500                          |
 
 Honoのappに載せたときは、どのページにも一致しない404を親のappの `notFound` が決めます。[hono.md](./hono.md)
 
@@ -65,12 +67,12 @@ Honoのappに載せたときは、どのページにも一致しない404を親�
 ハンドラから `error(status)` を返すと、エラー画面をそのステータスで表示します。`status` は400から599です。
 
 ```ts
-import { error, render } from "crossbuck"
+import { error, render } from "crossbuck";
 
 export const GET = async ({ params }) => {
-  const user = await findUser(params.id)
-  return user ? render(UserPage, { user }) : error(404)
-}
+  const user = await findUser(params.id);
+  return user ? render(UserPage, { user }) : error(404);
+};
 ```
 
 ## errorを指定しないとき

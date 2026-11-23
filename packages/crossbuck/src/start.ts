@@ -1,20 +1,20 @@
-import { openAsBlob } from "node:fs"
-import { stat } from "node:fs/promises"
-import { createServer, type Server } from "node:http"
-import path from "node:path"
-import { pathToFileURL } from "node:url"
-import { getRequestListener } from "@hono/node-server"
-import { defaultOutDir, outputDirectories } from "./vite-plugin.js"
+import { openAsBlob } from "node:fs";
+import { stat } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { getRequestListener } from "@hono/node-server";
+import { defaultOutDir, outputDirectories } from "./vite-plugin.js";
 
 type ServerEntry = {
   default: {
-    fetch: (request: Request) => Response | Promise<Response>
-  }
-}
+    fetch: (request: Request) => Response | Promise<Response>;
+  };
+};
 
 export type StartOptions = {
-  port: number
-}
+  port: number;
+};
 
 const contentTypes = new Map([
   [".js", "text/javascript; charset=utf-8"],
@@ -26,55 +26,55 @@ const contentTypes = new Map([
   [".webp", "image/webp"],
   [".ico", "image/x-icon"],
   [".woff2", "font/woff2"],
-])
+]);
 
 const findStaticFile = async (clientDirectory: string, pathname: string): Promise<string | undefined> => {
-  const filePath = path.join(clientDirectory, decodeURIComponent(pathname))
-  const isInsideClientDirectory = filePath.startsWith(`${clientDirectory}${path.sep}`)
+  const filePath = path.join(clientDirectory, decodeURIComponent(pathname));
+  const isInsideClientDirectory = filePath.startsWith(`${clientDirectory}${path.sep}`);
   if (!isInsideClientDirectory) {
-    return undefined
+    return undefined;
   }
-  const fileStat = await stat(filePath).catch(() => undefined)
-  return fileStat?.isFile() ? filePath : undefined
-}
+  const fileStat = await stat(filePath).catch(() => undefined);
+  return fileStat?.isFile() ? filePath : undefined;
+};
 
 const serveStaticFile = async (filePath: string, pathname: string): Promise<Response> => {
   const headers = new Headers({
     "Content-Type": contentTypes.get(path.extname(filePath)) ?? "application/octet-stream",
-  })
+  });
   if (pathname.startsWith("/assets/")) {
-    headers.set("Cache-Control", "public, max-age=31536000, immutable")
+    headers.set("Cache-Control", "public, max-age=31536000, immutable");
   }
-  return new Response(await openAsBlob(filePath), { headers })
-}
+  return new Response(await openAsBlob(filePath), { headers });
+};
 
 export type ProductionServerOptions = {
-  root?: string
-  outDir?: string
-}
+  root?: string;
+  outDir?: string;
+};
 
 export const createProductionServer = async ({
   root = process.cwd(),
   outDir = defaultOutDir,
 }: ProductionServerOptions = {}): Promise<Server> => {
-  const directories = outputDirectories(path.resolve(root, outDir))
-  const entry: ServerEntry = await import(pathToFileURL(path.join(directories.server, "index.js")).href)
+  const directories = outputDirectories(path.resolve(root, outDir));
+  const entry: ServerEntry = await import(pathToFileURL(path.join(directories.server, "index.js")).href);
 
   const listener = getRequestListener(async (request) => {
-    const { pathname } = new URL(request.url)
+    const { pathname } = new URL(request.url);
     const staticFile =
       request.method === "GET" || request.method === "HEAD"
         ? await findStaticFile(directories.client, pathname)
-        : undefined
-    return staticFile ? serveStaticFile(staticFile, pathname) : entry.default.fetch(request)
-  })
+        : undefined;
+    return staticFile ? serveStaticFile(staticFile, pathname) : entry.default.fetch(request);
+  });
 
-  return createServer(listener)
-}
+  return createServer(listener);
+};
 
 export const startServer = async ({ port }: StartOptions): Promise<void> => {
-  const server = await createProductionServer()
+  const server = await createProductionServer();
   server.listen(port, () => {
-    console.log(`http://localhost:${port}`)
-  })
-}
+    console.log(`http://localhost:${port}`);
+  });
+};

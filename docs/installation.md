@@ -42,8 +42,8 @@ npm install -D vite typescript @types/react @types/react-dom
 
 ```ts
 // pages.ts
-export const root = "/pages"
-export const pages = import.meta.glob("/pages/**/*.tsx")
+export const root = "/pages";
+export const pages = import.meta.glob("/pages/**/*.tsx");
 ```
 
 `import.meta.glob` のパターンはこのファイルにだけ書き、サーバーとブラウザのエントリーポイントはここからimportします。パターンには次の制限があります。
@@ -60,10 +60,10 @@ export const pages = import.meta.glob("/pages/**/*.tsx")
 
 ```ts
 // server.ts
-import { createApp } from "crossbuck"
-import { pages, root } from "./pages"
+import { createApp } from "crossbuck";
+import { pages, root } from "./pages";
 
-export default createApp(pages, { root })
+export default createApp(pages, { root });
 ```
 
 `createApp` はHonoのappを返します。ミドルウェアやほかのルートと組み合わせるときは、[hono.md](./hono.md) を読んでください。
@@ -72,10 +72,10 @@ export default createApp(pages, { root })
 
 ```ts
 // client.ts
-import { hydrate } from "crossbuck/client"
-import { pages, root } from "./pages"
+import { hydrate } from "crossbuck/client";
+import { pages, root } from "./pages";
 
-hydrate(pages, { root })
+hydrate(pages, { root });
 ```
 
 グローバルなCSSの読み込みや、ブラウザだけで行う初期化もここに書きます。
@@ -86,8 +86,8 @@ hydrate(pages, { root })
 
 ```ts
 // vite.config.ts
-import { crossbuck } from "crossbuck/vite"
-import { defineConfig } from "vite"
+import { crossbuck } from "crossbuck/vite";
+import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [
@@ -97,7 +97,7 @@ export default defineConfig({
       client: "./client.ts",
     }),
   ],
-})
+});
 ```
 
 - `pages`: ページの一覧のファイル。`crossbuck()` はこのファイルの `import.meta.glob` のパターンに一致するファイルだけを変換し、ブラウザ向けのコードからハンドラを取り除きます。devでこのファイルを書き換えると、パターンを読み直してブラウザを再読み込みします
@@ -128,11 +128,11 @@ export default defineConfig({
 
 ```tsx
 // pages/index.tsx
-import { render } from "crossbuck"
+import { render } from "crossbuck";
 
-export const GET = () => render(HomePage, { message: "Hello, Crossbuck!" })
+export const GET = () => render(HomePage, { message: "Hello, Crossbuck!" });
 
-const HomePage = ({ message }: { message: string }) => <h1>{message}</h1>
+const HomePage = ({ message }: { message: string }) => <h1>{message}</h1>;
 ```
 
 ```sh

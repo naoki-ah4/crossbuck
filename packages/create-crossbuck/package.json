@@ -2,13 +2,13 @@
   "name": "create-crossbuck",
   "version": "0.0.0",
   "description": "Crossbuckのプロジェクトを作ります",
-  "type": "module",
   "bin": {
     "create-crossbuck": "./dist/index.js"
   },
   "files": [
     "dist"
   ],
+  "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit"

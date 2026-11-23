@@ -3,32 +3,32 @@
 `crossbuck/client` の `<Link>` と `navigate()` は、ページを読み直さずに遷移します。
 
 ```tsx
-import { Link } from "crossbuck/client"
+import { Link } from "crossbuck/client";
 
-<Link href="/users/1">ユーザー1</Link>
+<Link href="/users/1">ユーザー1</Link>;
 ```
 
 ## Link
 
-| Prop | 型 | 必須 |
-|---|---|:---:|
-| `href` | `string` | ✅ |
+| Prop   | 型       | 必須 |
+| ------ | -------- | :--: |
+| `href` | `string` |  ✅  |
 
 ほかに、`<a>` と同じpropsを受け取ります。`onClick` で `event.preventDefault()` すると、遷移しません。
 
 ## navigate()
 
 ```ts
-import { navigate } from "crossbuck/client"
+import { navigate } from "crossbuck/client";
 
-await navigate("/users/1")
-await navigate("/login", { replace: true })
+await navigate("/users/1");
+await navigate("/login", { replace: true });
 ```
 
-| 引数 | 型 | 必須 | デフォルト |
-|---|---|:---:|---|
-| `url` | `string` | ✅ | |
-| `options.replace` | `boolean` | | `false` |
+| 引数              | 型        | 必須 | デフォルト |
+| ----------------- | --------- | :--: | ---------- |
+| `url`             | `string`  |  ✅  |            |
+| `options.replace` | `boolean` |      | `false`    |
 
 `replace` を `true` にすると、履歴を積まずに今のエントリーを置き換えます。
 

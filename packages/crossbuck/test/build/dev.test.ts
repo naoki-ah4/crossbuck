@@ -1,89 +1,89 @@
-import { fileURLToPath } from "node:url"
-import { afterAll, beforeAll, describe, expect, test } from "vitest"
-import { isRunnableDevEnvironment } from "vite"
-import { createDevServer, type DevServer } from "../../src/dev.js"
-import { moduleScriptSources, parseHtml } from "../helpers/html.js"
-import { moduleShape, registeredComponentNames } from "../helpers/module-shape.js"
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { isRunnableDevEnvironment } from "vite";
+import { createDevServer, type DevServer } from "../../src/dev.js";
+import { moduleScriptSources, parseHtml } from "../helpers/html.js";
+import { moduleShape, registeredComponentNames } from "../helpers/module-shape.js";
 
-const root = fileURLToPath(new URL("../fixtures/basic-app", import.meta.url))
+const root = fileURLToPath(new URL("../fixtures/basic-app", import.meta.url));
 
-const server: { current: DevServer | undefined } = { current: undefined }
+const server: { current: DevServer | undefined } = { current: undefined };
 
 beforeAll(async () => {
-  server.current = await createDevServer({ root })
-})
+  server.current = await createDevServer({ root });
+});
 
 afterAll(async () => {
-  await server.current?.close()
-})
+  await server.current?.close();
+});
 
 const request = async (path: string, init?: RequestInit) => {
   if (!server.current) {
-    throw new Error("dev server is not running")
+    throw new Error("dev server is not running");
   }
-  return server.current.fetch(new Request(`http://localhost${path}`, init))
-}
+  return server.current.fetch(new Request(`http://localhost${path}`, init));
+};
 
 const transformForClient = async (path: string) => {
-  const result = await server.current?.vite.environments.client?.transformRequest(path)
-  return result?.code ?? ""
-}
+  const result = await server.current?.vite.environments.client?.transformRequest(path);
+  return result?.code ?? "";
+};
 
 describe("crossbuck dev", () => {
   test("server.tsのfetchでページを描画し、Viteのクライアントとclient.tsを読み込ませる", async () => {
-    const response = await request("/users/42")
-    const document = parseHtml(await response.text())
-    expect(response.status).toBe(200)
-    expect(document.querySelector("h1")?.textContent).toBe("user 42")
-    expect(moduleScriptSources(document)).toEqual(["/@vite/client", "/client.ts"])
-  })
+    const response = await request("/users/42");
+    const document = parseHtml(await response.text());
+    expect(response.status).toBe(200);
+    expect(document.querySelector("h1")?.textContent).toBe("user 42");
+    expect(moduleScriptSources(document)).toEqual(["/@vite/client", "/client.ts"]);
+  });
 
   test("遷移のリクエストにはページデータのJSONを返す", async () => {
-    const response = await request("/users/42", { headers: { "X-Crossbuck-Navigation": "1" } })
+    const response = await request("/users/42", { headers: { "X-Crossbuck-Navigation": "1" } });
     expect(await response.json()).toEqual({
       page: "/pages/users/[id].tsx",
       component: "UserPage",
       layout: "MainLayout",
       props: { name: "42" },
-    })
-  })
+    });
+  });
 
   test("ブラウザ向けのページからハンドラとサーバー専用のimportを取り除く", async () => {
-    const shape = moduleShape(await transformForClient("/pages/users/[id].tsx"))
-    expect(shape.exports).toEqual([])
-    expect(shape.components).toEqual(["MainLayout", "UserPage"])
-    expect(Object.keys(shape.imports).filter((source) => source.includes("lib/users"))).toEqual([])
-    expect(Object.values(shape.imports).flat()).not.toContain("findUserName")
-  })
+    const shape = moduleShape(await transformForClient("/pages/users/[id].tsx"));
+    expect(shape.exports).toEqual([]);
+    expect(shape.components).toEqual(["MainLayout", "UserPage"]);
+    expect(Object.keys(shape.imports).filter((source) => source.includes("lib/users"))).toEqual([]);
+    expect(Object.values(shape.imports).flat()).not.toContain("findUserName");
+  });
 
   test("pages/の外のエラー画面も、ブラウザ向けにハンドラとサーバー専用のimportを取り除く", async () => {
-    const shape = moduleShape(await transformForClient("/errors/error.tsx"))
-    expect(shape.exports).toEqual([])
-    expect(shape.components).toEqual(["ErrorPage"])
-    expect(Object.keys(shape.imports).filter((source) => source.includes("lib/users"))).toEqual([])
-  })
+    const shape = moduleShape(await transformForClient("/errors/error.tsx"));
+    expect(shape.exports).toEqual([]);
+    expect(shape.components).toEqual(["ErrorPage"]);
+    expect(Object.keys(shape.imports).filter((source) => source.includes("lib/users"))).toEqual([]);
+  });
 
   test.each([
     ["/chosen-layout", "include[0]"],
     ["/chosen-layout?plain", "include[1]"],
   ])("includeに並べたレイアウトは、実行時に選んでも特定できる（%s）", async (path, layout) => {
-    const response = await request(path, { headers: { "X-Crossbuck-Navigation": "1" } })
-    expect(await response.json()).toMatchObject({ component: "ChosenLayoutPage", layout })
-  })
+    const response = await request(path, { headers: { "X-Crossbuck-Navigation": "1" } });
+    expect(await response.json()).toMatchObject({ component: "ChosenLayoutPage", layout });
+  });
 
   test("どのページにも一致しなければ、errorに指定したエラー画面を404で表示する", async () => {
-    const response = await request("/nope")
-    expect(response.status).toBe(404)
-    expect(parseHtml(await response.text()).querySelector("h1")?.textContent).toBe("error 404")
-  })
+    const response = await request("/nope");
+    expect(response.status).toBe(404);
+    expect(parseHtml(await response.text()).querySelector("h1")?.textContent).toBe("error 404");
+  });
 
   test("サーバー向けのページにはハンドラを残し、コンポーネントを登録する", async () => {
-    const ssr = server.current?.vite.environments.ssr
+    const ssr = server.current?.vite.environments.ssr;
     if (!ssr || !isRunnableDevEnvironment(ssr)) {
-      throw new Error("the ssr environment cannot run modules")
+      throw new Error("the ssr environment cannot run modules");
     }
-    const pageModule = await ssr.runner.import<Record<string, object>>("/pages/users/[id].tsx")
-    expect(typeof pageModule.GET).toBe("function")
-    expect(registeredComponentNames(pageModule)).toEqual(["MainLayout", "UserPage"])
-  })
-})
+    const pageModule = await ssr.runner.import<Record<string, object>>("/pages/users/[id].tsx");
+    expect(typeof pageModule.GET).toBe("function");
+    expect(registeredComponentNames(pageModule)).toEqual(["MainLayout", "UserPage"]);
+  });
+});

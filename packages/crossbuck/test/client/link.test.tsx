@@ -1,11 +1,11 @@
-import type { MouseEvent, ReactNode } from "react"
-import { describe, expect, test, vi } from "vitest"
-import { Link } from "crossbuck/client"
-import { render } from "crossbuck"
-import { page } from "../helpers/app.js"
-import { createClientTest } from "../helpers/client.js"
+import type { MouseEvent, ReactNode } from "react";
+import { describe, expect, test, vi } from "vitest";
+import { Link } from "crossbuck/client";
+import { render } from "crossbuck";
+import { page } from "../helpers/app.js";
+import { createClientTest } from "../helpers/client.js";
 
-const preventBeforeLink = (event: MouseEvent<HTMLAnchorElement>) => event.preventDefault()
+const preventBeforeLink = (event: MouseEvent<HTMLAnchorElement>) => event.preventDefault();
 
 const LinksPage = ({ label }: { label: string }): ReactNode => (
   <nav>
@@ -32,7 +32,7 @@ const LinksPage = ({ label }: { label: string }): ReactNode => (
       prevented
     </Link>
   </nav>
-)
+);
 
 const { open, navigationRequests, requests } = createClientTest({
   "/pages/index.tsx": page({
@@ -43,43 +43,43 @@ const { open, navigationRequests, requests } = createClientTest({
     GET: () => render(LinksPage, { label: "next" }),
     components: { LinksPage },
   }),
-})
+});
 
 type ClickResult = {
-  defaultPrevented: boolean
-}
+  defaultPrevented: boolean;
+};
 
 const click = (id: string, init: MouseEventInit = {}): ClickResult => {
-  const link = document.getElementById(id)
+  const link = document.getElementById(id);
   if (!link) {
-    throw new Error(`#${id} is not rendered`)
+    throw new Error(`#${id} is not rendered`);
   }
-  const result: { defaultPrevented: boolean | undefined } = { defaultPrevented: undefined }
+  const result: { defaultPrevented: boolean | undefined } = { defaultPrevented: undefined };
   const recordAndStopBrowserNavigation = (event: Event) => {
-    result.defaultPrevented = event.defaultPrevented
-    event.preventDefault()
-  }
-  document.addEventListener("click", recordAndStopBrowserNavigation, { once: true })
-  link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...init }))
+    result.defaultPrevented = event.defaultPrevented;
+    event.preventDefault();
+  };
+  document.addEventListener("click", recordAndStopBrowserNavigation, { once: true });
+  link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...init }));
   if (result.defaultPrevented === undefined) {
-    throw new Error(`the click on #${id} did not reach the document`)
+    throw new Error(`the click on #${id} did not reach the document`);
   }
-  return { defaultPrevented: result.defaultPrevented }
-}
+  return { defaultPrevented: result.defaultPrevented };
+};
 
 describe("Link", () => {
   test("普通の左クリックはブラウザの遷移を止めて、Crossbuckが遷移する", async () => {
-    await open("/")
-    expect(click("plain")).toEqual({ defaultPrevented: true })
-    await vi.waitFor(() => expect(document.querySelector("h1")?.textContent).toBe("next"))
-    expect(navigationRequests()).toEqual(["/next"])
-  })
+    await open("/");
+    expect(click("plain")).toEqual({ defaultPrevented: true });
+    await vi.waitFor(() => expect(document.querySelector("h1")?.textContent).toBe("next"));
+    expect(navigationRequests()).toEqual(["/next"]);
+  });
 
   test("target=_selfはCrossbuckが遷移する", async () => {
-    await open("/")
-    expect(click("self")).toEqual({ defaultPrevented: true })
-    expect(navigationRequests()).toEqual(["/next"])
-  })
+    await open("/");
+    expect(click("self")).toEqual({ defaultPrevented: true });
+    expect(navigationRequests()).toEqual(["/next"]);
+  });
 
   test.each([
     ["metaKey", { metaKey: true }],
@@ -88,10 +88,10 @@ describe("Link", () => {
     ["altKey", { altKey: true }],
     ["中ボタン", { button: 1 }],
   ])("%sを押したクリックはブラウザに任せる", async (_, init) => {
-    await open("/")
-    expect(click("plain", init)).toEqual({ defaultPrevented: false })
-    expect(requests()).toEqual([])
-  })
+    await open("/");
+    expect(click("plain", init)).toEqual({ defaultPrevented: false });
+    expect(requests()).toEqual([]);
+  });
 
   test.each([
     ["target=_blank", "blank"],
@@ -99,14 +99,14 @@ describe("Link", () => {
     ["別のオリジン", "external"],
     ["同じページの#だけのリンク", "hash"],
   ])("%sはブラウザに任せる", async (_, id) => {
-    await open("/")
-    expect(click(id)).toEqual({ defaultPrevented: false })
-    expect(requests()).toEqual([])
-  })
+    await open("/");
+    expect(click(id)).toEqual({ defaultPrevented: false });
+    expect(requests()).toEqual([]);
+  });
 
   test("onClickでpreventDefaultしたら遷移しない", async () => {
-    await open("/")
-    expect(click("prevented")).toEqual({ defaultPrevented: true })
-    expect(requests()).toEqual([])
-  })
-})
+    await open("/");
+    expect(click("prevented")).toEqual({ defaultPrevented: true });
+    expect(requests()).toEqual([]);
+  });
+});

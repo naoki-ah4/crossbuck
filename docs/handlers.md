@@ -6,14 +6,14 @@
 
 ```ts
 // pages/users/[id].tsx
-import { redirect, render } from "crossbuck"
+import { redirect, render } from "crossbuck";
 
-export const GET = async ({ params }) => render(UserPage, { user: await findUser(params.id) })
+export const GET = async ({ params }) => render(UserPage, { user: await findUser(params.id) });
 
 export const POST = async ({ request, params }) => {
-  await saveUser(params.id, await request.formData())
-  return redirect(`/users/${params.id}`)
-}
+  await saveUser(params.id, await request.formData());
+  return redirect(`/users/${params.id}`);
+};
 ```
 
 使えるメソッドは `GET`、`QUERY`、`POST`、`PUT`、`PATCH`、`DELETE`、`HEAD`、`OPTIONS` です。
@@ -43,20 +43,20 @@ export const POST = async ({ request, params }) => {
 `Handler` 型で、ハンドラに型を付けられます。`c` の型は、HonoのEnvを渡して付けます。
 
 ```ts
-import type { Handler } from "crossbuck"
+import type { Handler } from "crossbuck";
 
-type AppEnv = { Variables: { user: User } }
+type AppEnv = { Variables: { user: User } };
 
-export const GET: Handler<AppEnv> = ({ c }) => render(UserPage, { user: c.var.user })
+export const GET: Handler<AppEnv> = ({ c }) => render(UserPage, { user: c.var.user });
 ```
 
 ## 返せるもの
 
-| 返すもの | 結果 |
-|---|---|
-| `render(Component, props, options)` | ページを描画します。[rendering.md](./rendering.md) |
-| `Response` | そのまま返します |
-| `error(status)` | エラー画面をそのステータスで表示します。[errors.md](./errors.md) |
+| 返すもの                            | 結果                                                             |
+| ----------------------------------- | ---------------------------------------------------------------- |
+| `render(Component, props, options)` | ページを描画します。[rendering.md](./rendering.md)               |
+| `Response`                          | そのまま返します                                                 |
+| `error(status)`                     | エラー画面をそのステータスで表示します。[errors.md](./errors.md) |
 
 `Response` を作る補助関数があります。
 

@@ -1,18 +1,18 @@
-import { describe, expect, test } from "vitest"
-import { transformPageModule } from "../../src/page-transform.js"
-import { moduleShape, type ModuleShape } from "../helpers/module-shape.js"
+import { describe, expect, test } from "vitest";
+import { transformPageModule } from "../../src/page-transform.js";
+import { moduleShape, type ModuleShape } from "../helpers/module-shape.js";
 
-const pageId = "/project/pages/example.js"
+const pageId = "/project/pages/example.js";
 
 const transformToShape = (code: string, environment: "server" | "client"): ModuleShape => {
-  const shape = moduleShape(transformPageModule(pageId, code, environment))
-  expect(shape.syntaxErrors).toEqual([])
-  return shape
-}
+  const shape = moduleShape(transformPageModule(pageId, code, environment));
+  expect(shape.syntaxErrors).toEqual([]);
+  return shape;
+};
 
-const toClient = (code: string) => transformToShape(code, "client")
+const toClient = (code: string) => transformToShape(code, "client");
 
-const toServer = (code: string) => transformToShape(code, "server")
+const toServer = (code: string) => transformToShape(code, "server");
 
 describe("サーバー向けの変換", () => {
   test("render()に渡したコンポーネントとレイアウトを登録し、ハンドラは残す", () => {
@@ -21,25 +21,25 @@ import { render } from "crossbuck";
 import { MainLayout } from "../layouts/main";
 export const GET = () => render(Page, {}, { layout: MainLayout });
 const Page = () => null;
-`
+`;
     expect(toServer(code)).toEqual({
       imports: { crossbuck: ["render"], "../layouts/main": ["MainLayout"] },
       exports: ["GET"],
       declarations: ["Page"],
       components: ["MainLayout", "Page"],
       syntaxErrors: [],
-    })
-  })
+    });
+  });
 
   test("renderを別名でimportしても見つける", () => {
     const code = `
 import { render as show } from "crossbuck";
 export const GET = () => show(Page, {});
 const Page = () => null;
-`
-    expect(toServer(code).components).toEqual(["Page"])
-  })
-})
+`;
+    expect(toServer(code).components).toEqual(["Page"]);
+  });
+});
 
 describe("include", () => {
   test("ブラウザ向けには、includeのexportと、そこに並べたコンポーネントを残す", () => {
@@ -50,16 +50,16 @@ export const include = [AdminLayout, MainLayout];
 const chooseLayout = (isAdmin) => (isAdmin ? AdminLayout : MainLayout);
 export const GET = ({ request }) => render(Page, {}, { layout: chooseLayout(request.headers.has("x-admin")) });
 const Page = () => null;
-`
+`;
     expect(toClient(code)).toEqual({
       imports: { "../layouts": ["AdminLayout", "MainLayout"] },
       exports: ["include"],
       declarations: ["Page"],
       components: ["Page"],
       syntaxErrors: [],
-    })
-  })
-})
+    });
+  });
+});
 
 describe("ブラウザ向けの変換", () => {
   test("ハンドラと、ハンドラからしか使われないコードを取り除く", () => {
@@ -71,15 +71,15 @@ const loadUser = async (id) => JSON.parse(await readFile(id));
 export const GET = async ({ params }) => render(Page, { user: await loadUser(params.id) });
 export const POST = async () => redirect("/");
 const Page = ({ user }) => useState(user);
-`
+`;
     expect(toClient(code)).toEqual({
       imports: { react: ["useState"] },
       exports: [],
       declarations: ["Page"],
       components: ["Page"],
       syntaxErrors: [],
-    })
-  })
+    });
+  });
 
   test.each(["GET", "HEAD", "QUERY", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "ALL"])(
     "%s のハンドラと、そこからしか使われないimportを取り除く",
@@ -89,16 +89,16 @@ import { json } from "crossbuck";
 import { save } from "./server-only";
 export const ${method} = async () => json(await save());
 export const shared = 1;
-`
+`;
       expect(toClient(code)).toEqual({
         imports: {},
         exports: ["shared"],
         declarations: [],
         components: undefined,
         syntaxErrors: [],
-      })
+      });
     },
-  )
+  );
 
   test("ハンドラとコンポーネントの両方が使うコードとimportは残す", () => {
     const code = `
@@ -107,15 +107,15 @@ import { render } from "crossbuck";
 const greeting = (name) => formatName(name);
 export const GET = () => render(Page, { name: greeting("server") });
 const Page = ({ name }) => greeting(name);
-`
+`;
     expect(toClient(code)).toEqual({
       imports: { "./format": ["formatName"] },
       exports: [],
       declarations: ["Page", "greeting"],
       components: ["Page"],
       syntaxErrors: [],
-    })
-  })
+    });
+  });
 
   test("内側のスコープで同じ名前を使っていても、トップレベルのimportは消す", () => {
     const code = `
@@ -124,9 +124,9 @@ import { render } from "crossbuck";
 import { format } from "./format";
 export const GET = async () => render(Page, { user: await db.find() });
 const Page = ({ user }) => { const db = user; return format(db); };
-`
-    expect(toClient(code).imports).toEqual({ "./format": ["format"] })
-  })
+`;
+    expect(toClient(code).imports).toEqual({ "./format": ["format"] });
+  });
 
   test("元から使われていないimportと副作用だけのimportは残す", () => {
     const code = `
@@ -135,12 +135,12 @@ import { unusedFromStart } from "./maybe-side-effect";
 import { render } from "crossbuck";
 export const GET = () => render(Page, {});
 const Page = () => null;
-`
+`;
     expect(toClient(code).imports).toEqual({
       "./styles.css": [],
       "./maybe-side-effect": ["unusedFromStart"],
-    })
-  })
+    });
+  });
 
   test("export { GET } の形とクラスの宣言も扱う", () => {
     const code = `
@@ -151,15 +151,15 @@ const GET = () => render(Page, { x: new Repo().load() });
 const shared = 1;
 export { GET, shared };
 const Page = () => shared;
-`
+`;
     expect(toClient(code)).toEqual({
       imports: {},
       exports: ["shared"],
       declarations: ["Page", "shared"],
       components: ["Page"],
       syntaxErrors: [],
-    })
-  })
+    });
+  });
 
   test("ブラウザ向けのコードにNodeの組み込みモジュールが残ればエラーにする", () => {
     const code = `
@@ -168,21 +168,21 @@ import { render } from "crossbuck";
 const text = readFileSync("a");
 export const GET = () => render(Page, {});
 const Page = () => text;
-`
-    expect(() => toClient(code)).toThrow("node:fs")
-  })
+`;
+    expect(() => toClient(code)).toThrow("node:fs");
+  });
 
   test("ハンドラだけのページは何もimport・export・宣言しない", () => {
     const code = `
 import { json } from "crossbuck";
 export const QUERY = async ({ request }) => json(await request.text());
-`
+`;
     expect(toClient(code)).toEqual({
       imports: {},
       exports: [],
       declarations: [],
       components: undefined,
       syntaxErrors: [],
-    })
-  })
-})
+    });
+  });
+});

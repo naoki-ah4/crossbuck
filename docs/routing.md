@@ -4,12 +4,12 @@
 
 ページのパスは `createApp` と `hydrate` の `root` に渡したディレクトリからの相対パスになります。拡張子(`.ts`、`.tsx`、`.js`、`.jsx`)は除き、`index` はそのディレクトリ自体を指します。
 
-| ファイル | パス |
-|---|---|
-| `pages/index.tsx` | `/` |
-| `pages/about.tsx` | `/about` |
-| `pages/users/index.tsx` | `/users` |
-| `pages/users/[id].tsx` | `/users/[id]` |
+| ファイル                   | パス              |
+| -------------------------- | ----------------- |
+| `pages/index.tsx`          | `/`               |
+| `pages/about.tsx`          | `/about`          |
+| `pages/users/index.tsx`    | `/users`          |
+| `pages/users/[id].tsx`     | `/users/[id]`     |
 | `pages/docs/[...slug].tsx` | `/docs/[...slug]` |
 
 パスを持つのは、`pages.ts` で読み込んだファイルのうち `root` の中にあるものだけです。エラー画面のように `root` の外に置いたファイルは、読み込んでもパスを持ちません。
@@ -23,8 +23,8 @@
 ```ts
 // pages/users/[id].tsx
 export const GET = ({ params }) => {
-  params.id // /users/42 なら "42"
-}
+  params.id; // /users/42 なら "42"
+};
 ```
 
 ### `[...slug]`
@@ -34,8 +34,8 @@ export const GET = ({ params }) => {
 ```ts
 // pages/docs/[...slug].tsx
 export const GET = ({ params }) => {
-  params.slug // /docs/guide/routing なら "guide/routing"
-}
+  params.slug; // /docs/guide/routing なら "guide/routing"
+};
 ```
 
 `[...slug]` は最後のセグメントにしか書けません。`pages/[...slug]/edit.tsx` のように途中に書くと、エラーになります。
@@ -52,11 +52,11 @@ export const GET = ({ params }) => {
 2. `[id]`
 3. `[...slug]`
 
-| ページ | `/users/new` | `/users/42` | `/users/42/posts` |
-|---|:---:|:---:|:---:|
-| `pages/users/new.tsx` | ✅ | | |
-| `pages/users/[id].tsx` | | ✅ | |
-| `pages/users/[...slug].tsx` | | | ✅ |
+| ページ                      | `/users/new` | `/users/42` | `/users/42/posts` |
+| --------------------------- | :----------: | :---------: | :---------------: |
+| `pages/users/new.tsx`       |      ✅      |             |                   |
+| `pages/users/[id].tsx`      |              |     ✅      |                   |
+| `pages/users/[...slug].tsx` |              |             |        ✅         |
 
 ### パスが同じページ
 

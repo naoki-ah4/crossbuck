@@ -10,25 +10,25 @@ Next.js Pages Routerの使いやすさと、React Routerの単純さを掛け合
 
 ```tsx
 // pages/users/[id].tsx
-import { render, redirect } from "crossbuck"
-import { AdminLayout } from "../../layouts/admin"
+import { render, redirect } from "crossbuck";
+import { AdminLayout } from "../../layouts/admin";
 
 export const GET = async ({ params }) => {
-  const user = await db.user.find(params.id)
-  return render(UserPage, { user }, { layout: AdminLayout })
-}
+  const user = await db.user.find(params.id);
+  return render(UserPage, { user }, { layout: AdminLayout });
+};
 
 export const POST = async ({ request, params }) => {
-  const errors = await saveUser(params.id, await request.formData())
+  const errors = await saveUser(params.id, await request.formData());
   if (errors) {
-    return render(UserPage, { errors }, { layout: AdminLayout, status: 422 })
+    return render(UserPage, { errors }, { layout: AdminLayout, status: 422 });
   }
-  return redirect("/users")
-}
+  return redirect("/users");
+};
 
 const UserPage = ({ user, errors }) => {
   // 普通のReactコンポーネント。useStateもuseEffectもそのまま使える
-}
+};
 ```
 
 ファイルの場所がURLになり、HTTPメソッドと同じ名前の関数がリクエストを受け、何を描画するかは `render()` に書いてあります。覚えることはこれで全部です。
@@ -63,11 +63,11 @@ const UserPage = ({ user, errors }) => {
 
 `root` に渡したディレクトリ(ここでは `/pages`)の中のファイルが、そのままURLになります。
 
-| ファイル | URL |
-|---|---|
-| `pages/index.tsx` | `/` |
-| `pages/about.tsx` | `/about` |
-| `pages/users/[id].tsx` | `/users/:id` |
+| ファイル                   | URL                                |
+| -------------------------- | ---------------------------------- |
+| `pages/index.tsx`          | `/`                                |
+| `pages/about.tsx`          | `/about`                           |
+| `pages/users/[id].tsx`     | `/users/:id`                       |
 | `pages/docs/[...slug].tsx` | `/docs/` 以下の1つ以上のセグメント |
 
 ### ハンドラ
@@ -85,9 +85,9 @@ const UserPage = ({ user, errors }) => {
 
 ```ts
 // pages/api/[...slug].ts
-const api = new Hono().basePath("/api")
+const api = new Hono().basePath("/api");
 
-export const ALL = ({ request }) => api.fetch(request)
+export const ALL = ({ request }) => api.fetch(request);
 ```
 
 ハンドラから `error(status)` を返すと、エラー画面をそのステータスで表示します。
@@ -95,7 +95,7 @@ export const ALL = ({ request }) => api.fetch(request)
 ### render
 
 ```ts
-render(Component, props, { layout, status, headers })
+render(Component, props, { layout, status, headers });
 ```
 
 - `Component`: 描画するコンポーネント
@@ -115,9 +115,9 @@ render(Component, props, { layout, status, headers })
 `crossbuck/client` の `<Link>` でページ間を遷移するときは、ブラウザが次のページの `GET` を呼び、propsだけを受け取って描画します。リダイレクトは遷移先のページまでたどります。ハンドラが `render()` 以外のHTMLを返したときはその内容を表示し、HTMLでもないときはそのURLをブラウザで開き直します。開き直すと `GET` が2回呼ばれるので、`GET` と `QUERY` のハンドラには副作用を持たせないでください。普通の `<a>` は、ブラウザの通常の遷移のままです。
 
 ```tsx
-import { Link } from "crossbuck/client"
+import { Link } from "crossbuck/client";
 
-<Link href="/users/1">ユーザー1</Link>
+<Link href="/users/1">ユーザー1</Link>;
 ```
 
 ### エラー画面
@@ -126,19 +126,19 @@ import { Link } from "crossbuck/client"
 
 ```ts
 // pages.ts
-export const root = "/pages"
-export const pages = import.meta.glob(["/pages/**/*.tsx", "/errors/*.tsx"])
+export const root = "/pages";
+export const pages = import.meta.glob(["/pages/**/*.tsx", "/errors/*.tsx"]);
 
 // server.ts
-const app = createApp(pages, { root, error: "/errors/error.tsx" })
+const app = createApp(pages, { root, error: "/errors/error.tsx" });
 ```
 
 ```tsx
 // errors/error.tsx
 export const GET = ({ status, cause }) => {
-  const stack = import.meta.env.DEV ? cause?.stack : undefined
-  return render(ErrorPage, { status, stack }, { status })
-}
+  const stack = import.meta.env.DEV ? cause?.stack : undefined;
+  return render(ErrorPage, { status, stack }, { status });
+};
 ```
 
 エラー画面は、ページと同じように `GET` をexportします。引数には `status` が加わり、ハンドラで例外が起きたときは `cause` も渡されます。`cause` は本番でも渡されるので、スタックトレースのように見せてはいけない情報は、例のように自分で出し分けます。どのページにも一致しない(404)、ハンドラが `error(status)` を返した(そのステータス)、メソッドのハンドラがない(405)、例外が起きた(500)のいずれでも、このハンドラが呼ばれます。
@@ -151,34 +151,34 @@ export const GET = ({ status, cause }) => {
 
 ```ts
 // vite.config.ts
-import { crossbuck } from "crossbuck/vite"
-import { defineConfig } from "vite"
+import { crossbuck } from "crossbuck/vite";
+import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [crossbuck({ pages: "./pages.ts", server: "./server.ts", client: "./client.ts" })],
-})
+});
 ```
 
 ```ts
 // pages.ts
-export const root = "/pages"
-export const pages = import.meta.glob("/pages/**/*.tsx")
+export const root = "/pages";
+export const pages = import.meta.glob("/pages/**/*.tsx");
 ```
 
 ```ts
 // server.ts
-import { createApp } from "crossbuck"
-import { pages, root } from "./pages"
+import { createApp } from "crossbuck";
+import { pages, root } from "./pages";
 
-export default createApp(pages, { root })
+export default createApp(pages, { root });
 ```
 
 ```ts
 // client.ts
-import { hydrate } from "crossbuck/client"
-import { pages, root } from "./pages"
+import { hydrate } from "crossbuck/client";
+import { pages, root } from "./pages";
 
-hydrate(pages, { root })
+hydrate(pages, { root });
 ```
 
 `pages.ts` の `import.meta.glob` が、ページとエラー画面の一覧です。`root` は、パスを持つページを置くディレクトリです。`crossbuck()` はこのパターンに一致するファイルだけを変換し、ブラウザ向けのコードからハンドラとそこからしか使われないコードを取り除きます。パターンと `root` はこのファイルにだけ書き、`server.ts` と `client.ts` は同じものをimportします。
@@ -187,14 +187,14 @@ hydrate(pages, { root })
 
 ```ts
 // server.ts(ミドルウェアを使う例)
-const crossbuck = createApp(pages, { root })
+const crossbuck = createApp(pages, { root });
 
-const app = new Hono()
-app.use(requireLogin)
-app.route("/", crossbuck)
-app.notFound(crossbuckNotFoundHandler(crossbuck))
+const app = new Hono();
+app.use(requireLogin);
+app.route("/", crossbuck);
+app.notFound(crossbuckNotFoundHandler(crossbuck));
 
-export default app
+export default app;
 ```
 
 `client.ts` は、ブラウザで最初に読み込まれるファイルです。グローバルなCSSの読み込みや、ブラウザだけで行う初期化もここに書きます。
@@ -242,8 +242,8 @@ npm run dev
     "dev": "crossbuck dev",
     "build": "crossbuck build",
     "start": "crossbuck start",
-    "xbuck": "crossbuck"
-  }
+    "xbuck": "crossbuck",
+  },
 }
 ```
 

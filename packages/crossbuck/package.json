@@ -2,6 +2,12 @@
   "name": "crossbuck",
   "version": "0.0.0",
   "description": "普通に書けるReactフレームワーク。RSCなし、暗黙動作なし。",
+  "bin": {
+    "crossbuck": "./dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
   "type": "module",
   "exports": {
     ".": {
@@ -17,12 +23,6 @@
       "default": "./dist/vite-plugin.js"
     }
   },
-  "bin": {
-    "crossbuck": "./dist/cli.js"
-  },
-  "files": [
-    "dist"
-  ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.build.json --noEmit",
@@ -34,12 +34,6 @@
     "@oxc-project/types": "0.156.0",
     "oxc-walker": "1.1.1",
     "picomatch": "^4.0.7"
-  },
-  "peerDependencies": {
-    "hono": "^4.13.19",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "vite": "^8.0.0"
   },
   "devDependencies": {
     "@types/picomatch": "^4.0.3",
@@ -53,6 +47,12 @@
     "react-dom": "^19.3.1",
     "vite": "^8.3.8",
     "vitest": "^5.1.1"
+  },
+  "peerDependencies": {
+    "hono": "^4.13.19",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "vite": "^8.0.0"
   },
   "engines": {
     "node": ">=24"

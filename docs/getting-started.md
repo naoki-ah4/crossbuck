@@ -21,11 +21,11 @@ npm run dev
 
 ```tsx
 // pages/index.tsx
-import { render } from "crossbuck"
+import { render } from "crossbuck";
 
-export const GET = () => render(HomePage, { message: "Hello, Crossbuck!" })
+export const GET = () => render(HomePage, { message: "Hello, Crossbuck!" });
 
-const HomePage = ({ message }: { message: string }) => <h1>{message}</h1>
+const HomePage = ({ message }: { message: string }) => <h1>{message}</h1>;
 ```
 
 `GET` がこのページへのGETリクエストを受けるハンドラです。`render()` で、描画するコンポーネントとpropsを返します。ファイルを保存すると、ブラウザに反映されます。
@@ -36,11 +36,11 @@ const HomePage = ({ message }: { message: string }) => <h1>{message}</h1>
 
 ```tsx
 // pages/about.tsx
-import { render } from "crossbuck"
+import { render } from "crossbuck";
 
-export const GET = () => render(AboutPage, {})
+export const GET = () => render(AboutPage, {});
 
-const AboutPage = () => <h1>About</h1>
+const AboutPage = () => <h1>About</h1>;
 ```
 
 `pages/` 内のファイルの場所がそのままパスになります。
@@ -51,11 +51,11 @@ const AboutPage = () => <h1>About</h1>
 
 ```tsx
 // pages/hello/[name].tsx
-import { render } from "crossbuck"
+import { render } from "crossbuck";
 
-export const GET = ({ params }: { params: Record<string, string> }) => render(HelloPage, { name: params.name ?? "" })
+export const GET = ({ params }: { params: Record<string, string> }) => render(HelloPage, { name: params.name ?? "" });
 
-const HelloPage = ({ name }: { name: string }) => <h1>Hello, {name}!</h1>
+const HelloPage = ({ name }: { name: string }) => <h1>Hello, {name}!</h1>;
 ```
 
 `/hello/alice` を開くと `Hello, alice!`、`/hello/bob` を開くと `Hello, bob!` と表示されます。データベースからの読み込みのように、サーバーでしかできない処理もハンドラに書けます。ハンドラはブラウザ向けのコードには含まれません。
@@ -66,8 +66,8 @@ const HelloPage = ({ name }: { name: string }) => <h1>Hello, {name}!</h1>
 
 ```tsx
 // layouts/main.tsx
-import { Link } from "crossbuck/client"
-import type { ReactNode } from "react"
+import { Link } from "crossbuck/client";
+import type { ReactNode } from "react";
 
 export const MainLayout = ({ children }: { children: ReactNode }) => (
   <>
@@ -76,15 +76,15 @@ export const MainLayout = ({ children }: { children: ReactNode }) => (
     </nav>
     <main>{children}</main>
   </>
-)
+);
 ```
 
 各ページの `render()` で、このレイアウトを指定します。
 
 ```tsx
-import { MainLayout } from "../layouts/main"
+import { MainLayout } from "../layouts/main";
 
-export const GET = () => render(AboutPage, {}, { layout: MainLayout })
+export const GET = () => render(AboutPage, {}, { layout: MainLayout });
 ```
 
 リンクを押すと、ページを読み直さずに表示が切り替わります。

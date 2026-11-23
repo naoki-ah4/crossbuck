@@ -4,20 +4,20 @@ import { createServer, type Server } from "node:http";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { getRequestListener } from "@hono/node-server";
-import { isFunctionOf } from "./page-module.js";
+import { toFunctionOf } from "./page-module.js";
 import { defaultOutDir, outputDirectories } from "./vite-plugin.js";
 
 type FetchHandler = (request: Request) => Response | Promise<Response>;
 
-const findServerEntryFetch = (entry: unknown): FetchHandler | undefined => {
+const findServerEntryFetch = <E>(entry: E): FetchHandler | undefined => {
   if (typeof entry !== "object" || entry === null || !("default" in entry)) {
     return undefined;
   }
   const app = entry.default;
-  if (typeof app !== "object" || app === null || !("fetch" in app) || !isFunctionOf<FetchHandler>(app.fetch)) {
+  if (typeof app !== "object" || app === null || !("fetch" in app)) {
     return undefined;
   }
-  return app.fetch.bind(app);
+  return toFunctionOf<FetchHandler>(app.fetch)?.bind(app);
 };
 
 export type StartOptions = {

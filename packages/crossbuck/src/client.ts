@@ -101,9 +101,9 @@ const Root = () => {
   return view.layout ? createElement(view.layout, null, element) : element;
 };
 
-const parseJson = (text: string): unknown => {
+const parsePageDataJson = (text: string): PageData | undefined => {
   try {
-    return JSON.parse(text);
+    return parsePageData(JSON.parse(text));
   } catch {
     return undefined;
   }
@@ -111,7 +111,7 @@ const parseJson = (text: string): unknown => {
 
 const readInitialPageData = (): PageData => {
   const text = document.getElementById(pageDataElementId)?.textContent;
-  const pageData = text ? parsePageData(parseJson(text)) : undefined;
+  const pageData = text ? parsePageDataJson(text) : undefined;
   if (!pageData) {
     throw new Error(`The content of #${pageDataElementId} is invalid`);
   }

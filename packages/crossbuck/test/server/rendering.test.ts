@@ -1,4 +1,4 @@
-import { createElement, type ReactNode } from "react";
+import { createElement, memo, type ReactNode } from "react";
 import { afterEach, describe, expect, test, vi, type MockInstance } from "vitest";
 import { render, type HandlerContext } from "crossbuck";
 import { createTestApp, page } from "../helpers/app.js";
@@ -6,6 +6,8 @@ import { embeddedPageData, moduleScriptSources, parseHtml } from "../helpers/htm
 
 const MainLayout = ({ children }: { children: ReactNode }) => createElement("main", null, children);
 const HomePage = ({ message }: { message: string }) => createElement("h1", null, message);
+const MemoHomePage = memo(HomePage);
+const MemoMainLayout = memo(MainLayout);
 
 const scriptInjection = '</script><script id="injected">alert(1)</script><!--';
 
@@ -36,6 +38,14 @@ const request = createTestApp({
   "/pages/unregistered-layout.tsx": page({
     GET: () => render(HomePage, { message: "" }, { layout: MainLayout }),
     components: { HomePage },
+  }),
+  "/pages/memo.tsx": page({
+    GET: () => render(MemoHomePage, { message: "" }),
+    components: { MemoHomePage },
+  }),
+  "/pages/memo-layout.tsx": page({
+    GET: () => render(HomePage, { message: "" }, { layout: MemoMainLayout }),
+    components: { HomePage, MemoMainLayout },
   }),
 });
 
@@ -112,6 +122,22 @@ describe("render()の描画", () => {
     const message = loggedErrorMessage(consoleError);
     expect(message).toContain("/pages/unregistered-layout.tsx");
     expect(message).toMatch(/layout/i);
+  });
+
+  test("関数でないコンポーネントは500にし、関数でないことをログに出す", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect((await request("/memo")).status).toBe(500);
+    const message = loggedErrorMessage(consoleError);
+    expect(message).toContain("/pages/memo.tsx");
+    expect(message).toContain("not a function");
+  });
+
+  test("関数でないレイアウトは500にし、関数でないことをログに出す", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect((await request("/memo-layout")).status).toBe(500);
+    const message = loggedErrorMessage(consoleError);
+    expect(message).toContain("/pages/memo-layout.tsx");
+    expect(message).toMatch(/layout.*not a function/);
   });
 });
 

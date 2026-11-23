@@ -44,28 +44,40 @@ export const parsePageData = <T>(data: T): PageData | undefined => {
 export const isHttpMethod = (method: string): method is HttpMethod =>
   httpMethods.some((httpMethod) => httpMethod === method);
 
-const toEntryMap = (value: unknown): Map<string, unknown> =>
-  typeof value === "object" && value !== null
-    ? new Map<string, unknown>(Object.entries(value))
-    : new Map<string, unknown>();
+type Callable = ((...args: never[]) => unknown) | (abstract new (...args: never[]) => unknown);
 
-export const findExport = <M>(page: M, name: string): unknown => toEntryMap(page).get(name);
+/** 引数と戻り値の型は実行時に確かめられないので、関数であることだけを確かめる */
+const isFunctionOf = <F extends Callable>(value: unknown): value is F => typeof value === "function";
 
-const findComponents = <M>(page: M): Map<string, unknown> => toEntryMap(findExport(page, componentsExportName));
+export const toFunctionOf = <F extends Callable>(value: unknown): F | undefined =>
+  isFunctionOf<F>(value) ? value : undefined;
 
-const findIncludedComponents = <M>(page: M): readonly unknown[] => {
-  const included: unknown = findExport(page, includeExportName);
-  return Array.isArray(included) ? included : [];
-};
+const toComponent = toFunctionOf<ComponentType<object>>;
+
+const toEntryMap = <V>(value: V): Map<string, unknown> =>
+  new Map(Object.entries(typeof value === "object" && value !== null ? value : {}));
+
+const toComponentMap = <V>(value: V) =>
+  new Map([...toEntryMap(value)].map(([name, exported]) => [name, toComponent(exported)] as const));
+
+const toComponentList = <V>(value: V) => (Array.isArray(value) ? value.map(toComponent) : []);
+
+/** ページのモジュールのexportを取り出し、parseで期待する形に変える */
+export const findExport = <M, T>(page: M, name: string, parse: (exported: unknown) => T): T =>
+  parse(toEntryMap(page).get(name));
+
+const findComponents = <M>(page: M) => findExport(page, componentsExportName, toComponentMap);
+
+const findIncludedComponents = <M>(page: M) => findExport(page, includeExportName, toComponentList);
 
 const includedComponentNamePattern = /^include\[(\d+)\]$/;
 
 const findIncludedComponentName = <M>(page: M, component: object): string | undefined => {
-  const index = findIncludedComponents(page).indexOf(component);
+  const index = findIncludedComponents(page).findIndex((included) => included === component);
   return index === -1 ? undefined : `include[${index}]`;
 };
 
-const findIncludedComponent = <M>(page: M, name: string): unknown => {
+const findIncludedComponent = <M>(page: M, name: string) => {
   const index = includedComponentNamePattern.exec(name)?.[1];
   return index === undefined ? undefined : findIncludedComponents(page)[Number(index)];
 };
@@ -74,12 +86,5 @@ const findIncludedComponent = <M>(page: M, name: string): unknown => {
 export const findComponentName = <M>(page: M, component: object): string | undefined =>
   [...findComponents(page)].find(([, value]) => value === component)?.[0] ?? findIncludedComponentName(page, component);
 
-/** 引数と戻り値の型は実行時に確かめられないので、関数であることだけを確かめる */
-export const isFunctionOf = <F extends ((...args: never[]) => unknown) | (abstract new (...args: never[]) => unknown)>(
-  value: unknown,
-): value is F => typeof value === "function";
-
-export const findComponent = <M>(page: M, name: string): ComponentType<object> | undefined => {
-  const component = findComponents(page).get(name) ?? findIncludedComponent(page, name);
-  return isFunctionOf<ComponentType<object>>(component) ? component : undefined;
-};
+export const findComponent = <M>(page: M, name: string): ComponentType<object> | undefined =>
+  findComponents(page).get(name) ?? findIncludedComponent(page, name);

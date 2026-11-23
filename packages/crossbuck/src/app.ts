@@ -8,9 +8,9 @@ import {
   findComponentName,
   findExport,
   httpMethods,
-  isFunctionOf,
   isHttpMethod,
   navigationHeader,
+  toFunctionOf,
   type PageData,
 } from "./page-module.js";
 import type { ErrorResult, RenderResult } from "./render.js";
@@ -55,10 +55,7 @@ export type CrossbuckApp = Hono & {
   readonly [notFoundHandlerKey]: NotFoundHandler;
 };
 
-const findExportedHandler = <M>(page: M, name: string): Handler | undefined => {
-  const exported = findExport(page, name);
-  return isFunctionOf<Handler>(exported) ? exported : undefined;
-};
+const findExportedHandler = <M>(page: M, name: string) => findExport(page, name, toFunctionOf<Handler>);
 
 const findMethodHandler = <M>(page: M, method: string): Handler | undefined =>
   isHttpMethod(method) ? findExportedHandler(page, method) : undefined;
@@ -74,14 +71,14 @@ const allowedMethods = <M>(page: M): string =>
 const isErrorResult = (result: HandlerResult): result is ErrorResult =>
   !(result instanceof Response) && result.kind === "error";
 
-const isHandlerResult = (value: unknown): value is HandlerResult =>
+const isHandlerResult = <V>(value: V): value is V & HandlerResult =>
   value instanceof Response ||
   (typeof value === "object" &&
     value !== null &&
     "kind" in value &&
     (value.kind === "render" || (value.kind === "error" && "status" in value && typeof value.status === "number")));
 
-const toHandlerResult = async (key: string, returned: unknown): Promise<HandlerResult> => {
+const toHandlerResult = async <R>(key: string, returned: R): Promise<HandlerResult> => {
   const result = await returned;
   if (!isHandlerResult(result)) {
     throw new Error(`The handler in ${key} must return render(), a Response, or error()`);
@@ -96,6 +93,14 @@ const withHeader = (response: Response, name: string, value: string): Response =
 };
 
 const toPageData = <M>(key: string, page: M, result: RenderResult): PageData => {
+  if (typeof result.component !== "function") {
+    throw new Error(
+      `The component passed to render() in ${key} is not a function. Pass a function or class component.`,
+    );
+  }
+  if (result.options.layout && typeof result.options.layout !== "function") {
+    throw new Error(`The layout passed to render() in ${key} is not a function. Pass a function or class component.`);
+  }
   const component = findComponentName(page, result.component);
   if (!component) {
     throw new Error(
@@ -150,11 +155,11 @@ export const createApp = <M>(pages: PageLoaders<M>, options: AppOptions): Crossb
     const request = c.req.raw;
     try {
       const page = await load();
-      const exported = findExport(page, "GET");
-      if (!isFunctionOf<ErrorHandler<E>>(exported)) {
+      const handler = findExport(page, "GET", toFunctionOf<ErrorHandler<E>>);
+      if (!handler) {
         throw new Error(`The error page ${errorPageKey} does not export GET`);
       }
-      const result = await toHandlerResult(errorPageKey, exported({ request, params: {}, c, status, cause }));
+      const result = await toHandlerResult(errorPageKey, handler({ request, params: {}, c, status, cause }));
       if (isErrorResult(result)) {
         return builtInErrorResponse(status, cause);
       }

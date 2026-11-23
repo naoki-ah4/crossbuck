@@ -2,14 +2,21 @@
   "name": "crossbuck-monorepo",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.6.0",
   "scripts": {
     "build": "pnpm -r --filter \"./packages/**\" run build",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test"
+    "test": "pnpm -r test",
+    "lint": "eslint .",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check"
   },
   "devDependencies": {
+    "@crossbuck/eslint-config": "workspace:*",
     "@types/node": "^24.0.0",
+    "eslint": "^10.15.0",
+    "jiti": "^2.7.0",
+    "oxfmt": "^0.79.0",
     "typescript": "^7.0.2"
-  }
+  },
+  "packageManager": "pnpm@12.6.0"
 }

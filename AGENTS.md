@@ -22,6 +22,7 @@ pnpm のワークスペースです。
 | `packages/crossbuck` | フレームワーク本体。npm に公開するパッケージ |
 | `packages/create-crossbuck` | `npm create crossbuck` でプロジェクトを作るパッケージ |
 | `examples/` | Crossbuck を使うアプリの例 |
+| `tools/` | リポジトリの開発で使う設定。`tools/eslint-config` は ESLint の設定とカスタムルール |
 | `docs/` | 利用者向けのドキュメント |
 | `README.md` | Crossbuck の考え方と全体の仕様 |
 
@@ -68,7 +69,8 @@ pnpm のワークスペースです。
 
 ## 開発の進め方
 
-- 開発では pnpm を使います。ルートの `package.json` のスクリプトで、全パッケージのビルド、型チェック、テストを動かせます
+- 開発では pnpm を使います。ルートの `package.json` のスクリプトで、全パッケージのビルド、型チェック、テスト、Lint (`lint`)、フォーマット (`format`) を動かせます
+- typescript-eslint が TypeScript 7 に対応していないため、`tools/eslint-config` の中だけ TypeScript 6 を使います
 - `examples/` はパッケージのビルドした出力を使います。パッケージのソースを変えたら、先にパッケージをビルドしてください
 
 ## ドキュメント

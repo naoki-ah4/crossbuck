@@ -1,12 +1,14 @@
 import { useState, type ReactNode } from "react"
 import { describe, expect, test, vi } from "vitest"
 import { hydrate } from "crossbuck/client"
-import { render } from "crossbuck"
+import { render, type HandlerContext } from "crossbuck"
 import { page } from "../helpers/app.js"
 import { createClientTest } from "../helpers/client.js"
 import { errorMessageOf } from "../helpers/errors.js"
 
 const MainLayout = ({ children }: { children: ReactNode }) => <main>{children}</main>
+
+const PlainLayout = ({ children }: { children: ReactNode }) => <div data-layout="plain">{children}</div>
 
 const CounterPage = ({ label }: { label: string }) => {
   const [count, setCount] = useState(0)
@@ -17,14 +19,34 @@ const CounterPage = ({ label }: { label: string }) => {
   )
 }
 
+const APage = ({ label }: { label: string }) => (
+  <section data-page="a">
+    <CounterPage label={label} />
+  </section>
+)
+
+const BPage = ({ label }: { label: string }) => (
+  <section data-page="b">
+    <CounterPage label={label} />
+  </section>
+)
+
+const hasQuery = (request: Request, name: string) => new URL(request.url).searchParams.has(name)
+
 const pages = {
   "/pages/index.tsx": page({
     GET: () => render(CounterPage, { label: "<count>" }, { layout: MainLayout }),
     components: { CounterPage, MainLayout },
   }),
-  "/pages/included.tsx": page({
-    GET: () => render(CounterPage, { label: "included" }, { layout: MainLayout }),
-    include: [MainLayout, CounterPage],
+  "/pages/chosen-layout.tsx": page({
+    GET: ({ request }: HandlerContext) =>
+      render(CounterPage, { label: "chosen" }, { layout: hasQuery(request, "plain") ? PlainLayout : MainLayout }),
+    components: { CounterPage },
+    include: [MainLayout, PlainLayout],
+  }),
+  "/pages/chosen-page.tsx": page({
+    GET: ({ request }: HandlerContext) => render(hasQuery(request, "b") ? BPage : APage, { label: "chosen" }),
+    include: [APage, BPage],
   }),
 }
 
@@ -44,11 +66,19 @@ describe("hydrate", () => {
     expect(consoleError).not.toHaveBeenCalled()
   })
 
-  test("includeに並べたコンポーネントとレイアウトで、ハイドレートする", async () => {
-    await open("/included")
-    expect(document.querySelector("main > button")?.textContent).toBe("included: 0")
+  test.each([
+    ["/chosen-layout", "main > button", "div[data-layout=plain]"],
+    ["/chosen-layout?plain", "div[data-layout=plain] > button", "main"],
+    ["/chosen-page", "section[data-page=a] > button", "section[data-page=b]"],
+    ["/chosen-page?b", "section[data-page=b] > button", "section[data-page=a]"],
+  ])("%s で実行時に選んだものだけを描画し、ハイドレートする", async (path, chosen, other) => {
+    const consoleError = vi.spyOn(console, "error")
+    await open(path)
+    expect(document.querySelectorAll(chosen)).toHaveLength(1)
+    expect(document.querySelector(other)).toBeNull()
     button()?.click()
-    await vi.waitFor(() => expect(button()?.textContent).toBe("included: 1"))
+    await vi.waitFor(() => expect(button()?.textContent).toBe("chosen: 1"))
+    expect(consoleError).not.toHaveBeenCalled()
   })
 
   test.each([

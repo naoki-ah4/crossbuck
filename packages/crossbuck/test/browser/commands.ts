@@ -12,15 +12,12 @@ declare module "vitest/browser" {
     requestedPathnamesInTab: () => Promise<string[]>
     markTab: () => Promise<void>
     isTabMarked: () => Promise<boolean>
-    countInTab: (selector: string) => Promise<number>
-    errorsInTab: () => Promise<string[]>
   }
 }
 
 type Tab = {
   page: Page
   requestedPathnames: string[]
-  errors: string[]
 }
 
 type CommandContext = Parameters<BrowserCommand>[0]
@@ -42,15 +39,9 @@ const currentPage = (context: CommandContext): Page => currentTab(context).page
 
 const openTab: BrowserCommand<[url: string]> = async (context, url) => {
   const page = await context.context.newPage()
-  const tab: Tab = { page, requestedPathnames: [], errors: [] }
+  const tab: Tab = { page, requestedPathnames: [] }
   tabs.set(tabKey(context), tab)
   page.on("request", (request) => tab.requestedPathnames.push(new URL(request.url()).pathname))
-  page.on("console", (message) => {
-    if (message.type() === "error" && !message.location().url.endsWith("/favicon.ico")) {
-      tab.errors.push(message.text())
-    }
-  })
-  page.on("pageerror", (error) => tab.errors.push(error.message))
   await page.goto(url)
   await page.waitForSelector('body[data-hydrated="true"]')
 }
@@ -82,11 +73,6 @@ const markTab: BrowserCommand = async (context) => {
 const isTabMarked: BrowserCommand = async (context) =>
   currentPage(context).evaluate(() => Reflect.get(window, "crossbuckTestMarker") === true)
 
-const countInTab: BrowserCommand<[selector: string]> = async (context, selector) =>
-  currentPage(context).locator(selector).count()
-
-const errorsInTab: BrowserCommand = async (context) => currentTab(context).errors
-
 export const tabCommands = {
   openTab,
   closeTab,
@@ -97,6 +83,4 @@ export const tabCommands = {
   requestedPathnamesInTab,
   markTab,
   isTabMarked,
-  countInTab,
-  errorsInTab,
 }

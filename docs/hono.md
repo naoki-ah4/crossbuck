@@ -55,7 +55,7 @@ app.route("/blog", crossbuck);
 
 ```ts
 // client.ts
-hydrate(pages, { root, basePath: "/blog" });
+await hydrate(pages, { root, basePath: "/blog" });
 ```
 
 - `hydrate()` の `basePath` には、`app.route()` に渡したものと同じパスを渡します

@@ -75,7 +75,7 @@ export default createApp(pages, { root });
 import { hydrate } from "crossbuck/client";
 import { pages, root } from "./pages";
 
-hydrate(pages, { root });
+await hydrate(pages, { root });
 ```
 
 グローバルなCSSの読み込みや、ブラウザだけで行う初期化もここに書きます。

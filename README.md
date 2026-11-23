@@ -178,7 +178,7 @@ export default createApp(pages, { root });
 import { hydrate } from "crossbuck/client";
 import { pages, root } from "./pages";
 
-hydrate(pages, { root });
+await hydrate(pages, { root });
 ```
 
 `pages.ts` の `import.meta.glob` が、ページとエラー画面の一覧です。`root` は、パスを持つページを置くディレクトリです。`crossbuck()` はこのパターンに一致するファイルだけを変換し、ブラウザ向けのコードからハンドラとそこからしか使われないコードを取り除きます。パターンと `root` はこのファイルにだけ書き、`server.ts` と `client.ts` は同じものをimportします。

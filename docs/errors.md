@@ -23,7 +23,7 @@ const app = createApp(pages, { root, error: "/errors/error.tsx" });
 import { hydrate } from "crossbuck/client";
 import { pages, root } from "./pages";
 
-hydrate(pages, { root });
+await hydrate(pages, { root });
 ```
 
 - エラー画面のファイルは `pages.ts` の `import.meta.glob` に含め、そのキー(`/errors/error.tsx` のように `/` から始まるパス)を `error` に渡します

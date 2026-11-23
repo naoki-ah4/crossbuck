@@ -12,53 +12,80 @@ declare module "vitest/browser" {
     requestedPathnamesInTab: () => Promise<string[]>
     markTab: () => Promise<void>
     isTabMarked: () => Promise<boolean>
+    countInTab: (selector: string) => Promise<number>
+    errorsInTab: () => Promise<string[]>
   }
 }
 
-const tab: { page: Page | undefined; requestedPathnames: string[] } = { page: undefined, requestedPathnames: [] }
+type Tab = {
+  page: Page
+  requestedPathnames: string[]
+  errors: string[]
+}
 
-const currentPage = (): Page => {
-  if (!tab.page) {
+type CommandContext = Parameters<BrowserCommand>[0]
+
+/** テストファイルは並列に動くので、タブはテストファイルごとに持つ */
+const tabs = new Map<string, Tab>()
+
+const tabKey = ({ testPath, sessionId }: CommandContext): string => testPath ?? sessionId
+
+const currentTab = (context: CommandContext): Tab => {
+  const tab = tabs.get(tabKey(context))
+  if (!tab) {
     throw new Error("no tab is open")
   }
-  return tab.page
+  return tab
 }
 
-const openTab: BrowserCommand<[url: string]> = async ({ context }, url) => {
-  const page = await context.newPage()
-  tab.page = page
-  tab.requestedPathnames = []
+const currentPage = (context: CommandContext): Page => currentTab(context).page
+
+const openTab: BrowserCommand<[url: string]> = async (context, url) => {
+  const page = await context.context.newPage()
+  const tab: Tab = { page, requestedPathnames: [], errors: [] }
+  tabs.set(tabKey(context), tab)
   page.on("request", (request) => tab.requestedPathnames.push(new URL(request.url()).pathname))
+  page.on("console", (message) => {
+    if (message.type() === "error" && !message.location().url.endsWith("/favicon.ico")) {
+      tab.errors.push(message.text())
+    }
+  })
+  page.on("pageerror", (error) => tab.errors.push(error.message))
   await page.goto(url)
   await page.waitForSelector('body[data-hydrated="true"]')
 }
 
-const closeTab: BrowserCommand = async () => {
-  await tab.page?.close()
-  tab.page = undefined
+const closeTab: BrowserCommand = async (context) => {
+  await tabs.get(tabKey(context))?.page.close()
+  tabs.delete(tabKey(context))
 }
 
-const clickInTab: BrowserCommand<[selector: string]> = async (_, selector) => {
-  await currentPage().click(selector)
+const clickInTab: BrowserCommand<[selector: string]> = async (context, selector) => {
+  await currentPage(context).click(selector)
 }
 
-const goBackInTab: BrowserCommand = async () => {
-  await currentPage().goBack()
+const goBackInTab: BrowserCommand = async (context) => {
+  await currentPage(context).goBack()
 }
 
-const textInTab: BrowserCommand<[selector: string]> = async (_, selector) =>
-  currentPage().locator(selector).textContent({ timeout: 1000 })
+const textInTab: BrowserCommand<[selector: string]> = async (context, selector) =>
+  currentPage(context).locator(selector).textContent({ timeout: 1000 })
 
-const pathnameOfTab: BrowserCommand = async () => new URL(currentPage().url()).pathname
+const pathnameOfTab: BrowserCommand = async (context) => new URL(currentPage(context).url()).pathname
 
-const requestedPathnamesInTab: BrowserCommand = async () => tab.requestedPathnames
+const requestedPathnamesInTab: BrowserCommand = async (context) => currentTab(context).requestedPathnames
 
-const markTab: BrowserCommand = async () => {
-  await currentPage().evaluate(() => Reflect.set(window, "crossbuckTestMarker", true))
+const markTab: BrowserCommand = async (context) => {
+  await currentPage(context).evaluate(() => Reflect.set(window, "crossbuckTestMarker", true))
 }
 
-const isTabMarked: BrowserCommand = async () =>
-  currentPage().evaluate(() => Reflect.get(window, "crossbuckTestMarker") === true)
+const isTabMarked: BrowserCommand = async (context) =>
+  currentPage(context).evaluate(() => Reflect.get(window, "crossbuckTestMarker") === true)
+
+const countInTab: BrowserCommand<[selector: string]> = async (context, selector) =>
+  currentPage(context).locator(selector).count()
+
+const errorsInTab: BrowserCommand = async (context) => currentTab(context).errors
 
 export const tabCommands = {
   openTab,
@@ -70,4 +97,6 @@ export const tabCommands = {
   requestedPathnamesInTab,
   markTab,
   isTabMarked,
+  countInTab,
+  errorsInTab,
 }

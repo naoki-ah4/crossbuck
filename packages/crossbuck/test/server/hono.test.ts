@@ -47,6 +47,7 @@ describe("Honoのappに載せる", () => {
   test("載せたパスの下でページが受け、ハンドラはHonoのContextを受け取る", async () => {
     expect(await (await request("/blog/posts/1")).json()).toEqual({ id: "1", user: "alice" })
     expect(await (await request("/blog")).json()).toEqual({ name: "index" })
+    expect(await (await request("/blog/")).json()).toEqual({ name: "index" })
   })
 
   test("載せたパスの外はページが受けない", async () => {

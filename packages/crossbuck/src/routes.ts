@@ -93,7 +93,11 @@ const toRoutePath = <T>(route: Route<T>): string =>
 /** Honoに登録するパス。末尾の/を無視するため、/を付けたパスも返す */
 export const toRoutePaths = <T>(route: Route<T>): string[] => {
   const path = toRoutePath(route)
-  return route.segments.length === 0 || route.segments.at(-1)?.kind === "catchAll" ? [path] : [path, `${path}/`]
+  if (route.segments.length === 0) {
+    // "/"はapp.route("/blog")で"/blog"になるため、"/blog/"には空文字だけに一致するパラメーターで一致させる
+    return [path, "/:p0{(?:)}"]
+  }
+  return route.segments.at(-1)?.kind === "catchAll" ? [path] : [path, `${path}/`]
 }
 
 /** Honoのparamsを、ページのパラメーター名に戻す */

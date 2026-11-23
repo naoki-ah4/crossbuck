@@ -26,7 +26,10 @@ describe("basePath", () => {
     expect(heading()).toBe("post 2")
     await navigate("/blog")
     expect(heading()).toBe("post index")
-    expect(navigationRequests()).toEqual(["/blog/posts/2", "/blog"])
+    await navigate("/blog/posts/3")
+    await navigate("/blog/")
+    expect(heading()).toBe("post index")
+    expect(navigationRequests()).toEqual(["/blog/posts/2", "/blog", "/blog/posts/3", "/blog/"])
   })
 
   test("basePathの外のパスは、fetchせずにブラウザで開く", async () => {

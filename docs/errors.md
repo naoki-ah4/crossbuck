@@ -44,7 +44,7 @@ const ErrorPage = ({ status }: { status: number }) => <h1>{status === 404 ? "ペ
 `GET` は、ページの `{ request, params }` に加えて、次のものを受け取ります。`params` は空です。
 
 - `status`: エラーのステータス
-- `cause`(実装予定): ハンドラや描画で例外が起きたとき(500)のエラー。devでも本番でも渡します。それ以外は `undefined`
+- `cause`: ハンドラや描画で例外が起きたとき(500)のエラー。devでも本番でも渡します。それ以外は `undefined`
 
 `render()` で `status` を指定しなければ、エラーの `status` を使います。`Response` を返せば、そのまま返します。
 
@@ -53,14 +53,14 @@ const ErrorPage = ({ status }: { status: number }) => <h1>{status === 404 ? "ペ
 | 場面 | `status` |
 |---|---|
 | パスがどのページにも一致しない | 404 |
-| ハンドラが `error(status)` を返した(実装予定) | 指定したステータス |
+| ハンドラが `error(status)` を返した | 指定したステータス |
 | そのメソッドのハンドラも `ALL` もない | 405 |
 | パスのパーセントエンコードが壊れている | 400 |
 | ハンドラや描画で例外が起きた | 500 |
 
-## error()(実装予定)
+## error()
 
-ハンドラから `error(status)` を返すと、エラー画面をそのステータスで表示します。
+ハンドラから `error(status)` を返すと、エラー画面をそのステータスで表示します。`status` は400から599です。
 
 ```ts
 import { error, render } from "crossbuck"

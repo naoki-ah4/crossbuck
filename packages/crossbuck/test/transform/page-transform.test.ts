@@ -114,7 +114,7 @@ const Page = ({ user }) => useState(user);
     })
   })
 
-  test.each(["GET", "QUERY", "POST", "PUT", "PATCH", "DELETE", "ALL"])(
+  test.each(["GET", "HEAD", "QUERY", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "ALL"])(
     "%s のハンドラと、そこからしか使われないimportを取り除く",
     (method) => {
       const code = `

@@ -31,7 +31,7 @@ const contentTypes = new Map([
 const findStaticFile = async (clientDirectory: string, pathname: string): Promise<string | undefined> => {
   const filePath = path.join(clientDirectory, decodeURIComponent(pathname))
   const isInsideClientDirectory = filePath.startsWith(`${clientDirectory}${path.sep}`)
-  if (!isInsideClientDirectory || filePath.startsWith(path.join(clientDirectory, ".vite"))) {
+  if (!isInsideClientDirectory) {
     return undefined
   }
   const fileStat = await stat(filePath).catch(() => undefined)

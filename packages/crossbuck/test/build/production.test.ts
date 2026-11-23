@@ -3,10 +3,10 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
-import type { Manifest } from "vite"
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest"
 import { runBuild } from "../../src/build.js"
 import { modulePreloadHrefs, moduleScriptSources, parseHtml } from "../helpers/html.js"
+import { moduleShape } from "../helpers/module-shape.js"
 
 type ServerEntry = {
   default: {
@@ -39,8 +39,18 @@ const request = async (pathname: string, init?: RequestInit) => {
 
 const clientFile = (url: string) => path.join(output.directory, "client", url)
 
-const readClientManifest = async (): Promise<Manifest> =>
-  JSON.parse(await readFile(clientFile(".vite/manifest.json"), "utf8"))
+const clientEntryUrl = async (): Promise<string> => {
+  const [entryUrl] = moduleScriptSources(await homeDocument())
+  if (!entryUrl) {
+    throw new Error("the HTML has no module script")
+  }
+  return entryUrl
+}
+
+const staticImportUrlsOf = async (url: string): Promise<string[]> =>
+  Object.keys(moduleShape(await readFile(clientFile(url), "utf8")).imports).map((specifier) =>
+    path.posix.join(path.posix.dirname(url), specifier),
+  )
 
 const homeDocument = async () => parseHtml(await (await request("/")).text())
 
@@ -57,16 +67,16 @@ describe("crossbuck build", () => {
     expect(parseHtml(await response.text()).querySelector("h1")?.textContent).toBe("user 42")
   })
 
-  test("HTMLはmanifestにあるclient.tsの出力だけをmoduleスクリプトとして読み込ませる", async () => {
-    const manifest = await readClientManifest()
-    expect(moduleScriptSources(await homeDocument())).toEqual([`/${manifest["client.ts"]?.file}`])
+  test("HTMLはclient.tsの出力だけをmoduleスクリプトとして読み込ませる", async () => {
+    const sources = moduleScriptSources(await homeDocument())
+    expect(sources).toHaveLength(1)
+    expect(sources[0]).toMatch(/^\/assets\/client-[\w-]+\.js$/)
   })
 
-  test("HTMLはclient.tsが読み込むチャンクをmodulepreloadで先読みさせる", async () => {
-    const manifest = await readClientManifest()
-    const importedFiles = (manifest["client.ts"]?.imports ?? []).map((key) => `/${manifest[key]?.file}`)
-    expect(importedFiles).not.toEqual([])
-    expect(modulePreloadHrefs(await homeDocument()).toSorted()).toEqual(importedFiles.toSorted())
+  test("HTMLはclient.tsの出力が静的にimportするチャンクをmodulepreloadで先読みさせる", async () => {
+    const importedUrls = await staticImportUrlsOf(await clientEntryUrl())
+    expect(importedUrls).not.toEqual([])
+    expect(modulePreloadHrefs(await homeDocument()).toSorted()).toEqual(importedUrls.toSorted())
   })
 
   test("HTMLが指すファイルはすべてクライアントの出力にある", async () => {
@@ -76,10 +86,8 @@ describe("crossbuck build", () => {
     expect(referencedUrls.filter((url) => !existsSync(clientFile(url)))).toEqual([])
   })
 
-  test("manifestはクライアントの出力に含めるが、HTMLからは参照しない", async () => {
-    expect(existsSync(clientFile(".vite/manifest.json"))).toBe(true)
-    const document = await homeDocument()
-    expect([...document.querySelectorAll('[src*="manifest"], [href*="manifest"]')]).toEqual([])
+  test("manifestを書き出さない", () => {
+    expect(existsSync(clientFile(".vite"))).toBe(false)
   })
 
   test("crossbuckをimportしていないページでも、ハンドラをブラウザ向けのファイルに含めない", async () => {
@@ -100,8 +108,8 @@ describe("crossbuck build", () => {
   })
 
   test("エラー画面のモジュールもブラウザ向けに出力する", async () => {
-    const manifest = await readClientManifest()
-    expect(manifest["errors/error.tsx"]?.file).toBeDefined()
+    const files = await readdir(path.join(output.directory, "client/assets"))
+    expect(files.some((file) => /^error-[\w-]+\.js$/.test(file))).toBe(true)
   })
 
   test("遷移のリクエストにはページデータのJSONを返し、リダイレクトはそのまま返す", async () => {

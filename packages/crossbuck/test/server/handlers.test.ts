@@ -3,18 +3,21 @@ import { json, redirect, type HandlerContext, type HttpMethod } from "crossbuck"
 import { createTestApp, page } from "../helpers/app.js"
 
 const echoHandler = (name: HttpMethod) => async ({ request }: HandlerContext) =>
-  json({ handler: name, method: request.method, body: await request.text() })
+  json({ handler: name, method: request.method, body: await request.text() }, { headers: { "X-Handler": name } })
 
 const request = createTestApp({
   "/pages/all-methods.tsx": page({
     GET: echoHandler("GET"),
+    HEAD: echoHandler("HEAD"),
     QUERY: echoHandler("QUERY"),
     POST: echoHandler("POST"),
     PUT: echoHandler("PUT"),
     PATCH: echoHandler("PATCH"),
     DELETE: echoHandler("DELETE"),
+    OPTIONS: echoHandler("OPTIONS"),
   }),
   "/pages/get-only.tsx": page({ GET: echoHandler("GET") }),
+  "/pages/post-only.tsx": page({ POST: echoHandler("POST") }),
   "/pages/all-only.tsx": page({
     ALL: async ({ request }: HandlerContext) => json({ handler: "ALL", method: request.method }),
   }),
@@ -49,11 +52,11 @@ afterEach(() => {
 })
 
 describe("ハンドラの呼び分け", () => {
-  test.each(["GET", "QUERY", "POST", "PUT", "PATCH", "DELETE"] as const)(
+  test.each(["GET", "HEAD", "QUERY", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const)(
     "%s のリクエストは同じ名前のハンドラが受ける",
     async (method) => {
       const response = await request("/all-methods", { method })
-      expect(await response.json()).toEqual({ handler: method, method, body: "" })
+      expect(response.headers.get("X-Handler")).toBe(method)
     },
   )
 
@@ -132,8 +135,13 @@ describe("Crossbuckが返すエラー", () => {
     expect((await request("/nope")).status).toBe(404)
   })
 
-  test.each(["QUERY", "POST", "DELETE", "OPTIONS"])("ハンドラのない %s は405", async (method) => {
+  test.each(["QUERY", "POST", "DELETE"])("ハンドラのない %s は405", async (method) => {
     expect((await request("/get-only", { method })).status).toBe(405)
+  })
+
+  test("405には、そのページが受けられるメソッドをAllowに並べる", async () => {
+    expect((await request("/get-only", { method: "POST" })).headers.get("Allow")).toBe("GET, HEAD, OPTIONS")
+    expect((await request("/post-only")).headers.get("Allow")).toBe("POST, OPTIONS")
   })
 
   test("パーセントエンコードが壊れたURLは400", async () => {
@@ -145,5 +153,31 @@ describe("Crossbuckが返すエラー", () => {
     const response = await request("/throws")
     expect(response.status).toBe(500)
     expect(consoleError).toHaveBeenCalledWith(expect.objectContaining({ message: "handler failed" }))
+  })
+})
+
+describe("HEADのフォールバック", () => {
+  test("HEADのハンドラがなければGETが受け、ステータスとヘッダーだけを返す", async () => {
+    const response = await request("/get-only", { method: "HEAD" })
+    expect(response.status).toBe(200)
+    expect(response.headers.get("X-Handler")).toBe("GET")
+    expect(await response.text()).toBe("")
+  })
+
+  test("GETもなければALLが受ける", async () => {
+    const response = await request("/all-only", { method: "HEAD" })
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe("")
+  })
+})
+
+describe("OPTIONSの自動の応答", () => {
+  test.each([
+    ["/get-only", "GET, HEAD, OPTIONS"],
+    ["/post-only", "POST, OPTIONS"],
+  ])("ALLもなければ、%s は204で、受けられるメソッドをAllowに並べる", async (path, allow) => {
+    const response = await request(path, { method: "OPTIONS" })
+    expect(response.status).toBe(204)
+    expect(response.headers.get("Allow")).toBe(allow)
   })
 })

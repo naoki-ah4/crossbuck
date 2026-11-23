@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises"
 import path from "node:path"
-import type { Manifest, Plugin, ResolvedConfig } from "vite"
+import type { Plugin, ResolvedConfig, Rolldown } from "vite"
 import { createPageMatcher, readPagePatterns, type PageMatcher } from "./page-patterns.js"
 import { transformPageModule } from "./page-transform.js"
 
@@ -57,26 +57,25 @@ const toRootRelativePath = (root: string, file: string): string =>
 const devClientEntryTags = (clientEntry: string): string =>
   `<script type="module" src="/@vite/client"></script><script type="module" src="/${clientEntry}"></script>`
 
-const readClientManifest = async (clientDirectory: string): Promise<Manifest> => {
-  const manifestPath = path.join(clientDirectory, ".vite/manifest.json")
-  const manifest = JSON.parse(await readFile(manifestPath, "utf8"))
-  if (typeof manifest !== "object" || manifest === null) {
-    throw new Error(`Failed to read ${manifestPath}`)
-  }
-  return manifest
+type ClientEntryOutput = {
+  file: string
+  imports: readonly string[]
+  css: readonly string[]
 }
 
-const buildClientEntryTags = (manifest: Manifest, clientEntry: string, base: string): string => {
-  const entry = manifest[clientEntry]
-  if (!entry) {
-    throw new Error(`${clientEntry} is missing from the client manifest`)
-  }
-  const preloads = (entry.imports ?? [])
-    .map((key) => manifest[key]?.file)
-    .filter((file) => file !== undefined)
-    .map((file) => `<link rel="modulepreload" href="${base}${file}">`)
-  const styles = (entry.css ?? []).map((file) => `<link rel="stylesheet" href="${base}${file}">`)
-  return [...styles, ...preloads, `<script type="module" src="${base}${entry.file}"></script>`].join("")
+const findClientEntryOutput = (bundle: Rolldown.OutputBundle, clientEntryFile: string): ClientEntryOutput | undefined => {
+  const chunk = Object.values(bundle).find(
+    (output) => output.type === "chunk" && output.isEntry && output.facadeModuleId === clientEntryFile,
+  )
+  return chunk?.type === "chunk"
+    ? { file: chunk.fileName, imports: chunk.imports, css: [...(chunk.viteMetadata?.importedCss ?? [])] }
+    : undefined
+}
+
+const buildClientEntryTags = ({ file, imports, css }: ClientEntryOutput, base: string): string => {
+  const styles = css.map((cssFile) => `<link rel="stylesheet" href="${base}${cssFile}">`)
+  const preloads = imports.map((importedFile) => `<link rel="modulepreload" href="${base}${importedFile}">`)
+  return [...styles, ...preloads, `<script type="module" src="${base}${file}"></script>`].join("")
 }
 
 export const crossbuck = ({ pages, server, client }: CrossbuckPluginOptions): Plugin => {
@@ -87,7 +86,9 @@ export const crossbuck = ({ pages, server, client }: CrossbuckPluginOptions): Pl
     directories: OutputDirectories
     pagesFile: string
     serverEntryFile: string
+    clientEntryFile: string
     clientEntry: string
+    clientEntryOutput: ClientEntryOutput | undefined
     isPage: PageMatcher
   } = {
     root: "",
@@ -96,11 +97,14 @@ export const crossbuck = ({ pages, server, client }: CrossbuckPluginOptions): Pl
     directories: outputDirectories(defaultOutDir),
     pagesFile: "",
     serverEntryFile: "",
+    clientEntryFile: "",
     clientEntry: "",
+    clientEntryOutput: undefined,
     isPage: () => false,
   }
   return {
     name: pluginName,
+    sharedDuringBuild: true,
     config: (userConfig, { command }) => {
       const root = path.resolve(userConfig.root ?? process.cwd())
       state.directories = outputDirectories(userConfig.build?.outDir ?? defaultOutDir)
@@ -110,7 +114,6 @@ export const crossbuck = ({ pages, server, client }: CrossbuckPluginOptions): Pl
           client: {
             build: {
               outDir: state.directories.client,
-              manifest: true,
               rolldownOptions: { input: path.resolve(root, client) },
             },
           },
@@ -131,7 +134,8 @@ export const crossbuck = ({ pages, server, client }: CrossbuckPluginOptions): Pl
       state.command = config.command
       state.pagesFile = path.resolve(config.root, pages)
       state.serverEntryFile = path.resolve(config.root, server)
-      state.clientEntry = toRootRelativePath(config.root, path.resolve(config.root, client))
+      state.clientEntryFile = path.resolve(config.root, client)
+      state.clientEntry = toRootRelativePath(config.root, state.clientEntryFile)
       state.isPage = await loadPageMatcher(state.pagesFile, config.root)
     },
     configureServer: (server) => {
@@ -160,15 +164,19 @@ export const crossbuck = ({ pages, server, client }: CrossbuckPluginOptions): Pl
       if (id !== resolvedDocumentModuleId) {
         return undefined
       }
-      const tags =
-        state.command === "build"
-          ? buildClientEntryTags(
-              await readClientManifest(path.resolve(state.root, state.directories.client)),
-              state.clientEntry,
-              state.base,
-            )
-          : devClientEntryTags(state.clientEntry)
-      return `export const clientEntryTags = ${JSON.stringify(tags)}`
+      if (state.command === "serve") {
+        return `export const clientEntryTags = ${JSON.stringify(devClientEntryTags(state.clientEntry))}`
+      }
+      if (!state.clientEntryOutput) {
+        throw new Error(`Build the client before the server: the output of ${state.clientEntry} was not found`)
+      }
+      return `export const clientEntryTags = ${JSON.stringify(buildClientEntryTags(state.clientEntryOutput, state.base))}`
+    },
+    generateBundle(_, bundle) {
+      if (this.environment.config.consumer !== "client") {
+        return
+      }
+      state.clientEntryOutput = findClientEntryOutput(bundle, state.clientEntryFile)
     },
     transform: {
       filter: { id: /\.[jt]sx?(\?.*)?$/ },

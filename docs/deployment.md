@@ -25,8 +25,7 @@ npm start -- --port 3000
 
 `crossbuck start` は `dist/client/` の静的ファイルを配信し、それ以外のリクエストを `dist/server/index.js` の `fetch` に渡します。
 
-- `/assets/` 以下のファイルには `Cache-Control: public, max-age=31536000, immutable` を付けます
-- `.vite/` 以下は配信しません
+`/assets/` 以下のファイルには `Cache-Control: public, max-age=31536000, immutable` を付けます。
 
 ## Bun
 

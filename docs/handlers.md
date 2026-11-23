@@ -16,17 +16,17 @@ export const POST = async ({ request, params }) => {
 }
 ```
 
-使えるメソッドは `GET`、`QUERY`、`POST`、`PUT`、`PATCH`、`DELETE`、`HEAD`(実装予定)、`OPTIONS`(実装予定)です。
+使えるメソッドは `GET`、`QUERY`、`POST`、`PUT`、`PATCH`、`DELETE`、`HEAD`、`OPTIONS` です。
 
 ### ALL
 
-すべてのメソッドを受けたいときは `ALL` をexportします。メソッドと同じ名前のハンドラがあれば、そちらを優先します。どちらもなければ405です。
+すべてのメソッドを受けたいときは `ALL` をexportします。メソッドと同じ名前のハンドラがあれば、そちらを優先します。どちらもなければ405で、そのページが受けられるメソッドを `Allow` ヘッダーに並べます。
 
-### HEAD(実装予定)
+### HEAD
 
-`HEAD` をexportできます。exportしていなければ `GET` として扱い、本文を破棄したレスポンスを返します。
+`HEAD` をexportできます。exportしていなければ `GET` が、`GET` もなければ `ALL` が受けます。どの場合も、本文は返しません。
 
-### OPTIONS(実装予定)
+### OPTIONS
 
 `OPTIONS` をexportできます。exportしていなければ `ALL` が受けます。`ALL` もなければ、そのページが受けられるメソッドを `Allow` ヘッダーに並べ、204で返します。
 
@@ -43,7 +43,7 @@ export const POST = async ({ request, params }) => {
 |---|---|
 | `render(Component, props, options)` | ページを描画します。[rendering.md](./rendering.md) |
 | `Response` | そのまま返します |
-| `error(status)`(実装予定) | エラー画面をそのステータスで表示します。[errors.md](./errors.md) |
+| `error(status)` | エラー画面をそのステータスで表示します。[errors.md](./errors.md) |
 
 `Response` を作る補助関数があります。
 

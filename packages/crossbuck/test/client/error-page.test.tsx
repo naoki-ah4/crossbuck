@@ -1,5 +1,5 @@
 import { navigate } from "crossbuck/client"
-import { notFound, render, type ErrorHandlerContext, type HandlerContext } from "crossbuck"
+import { error, render, type ErrorHandlerContext, type HandlerContext } from "crossbuck"
 import { describe, expect, test, vi } from "vitest"
 import { page } from "../helpers/app.js"
 import { createClientTest } from "../helpers/client.js"
@@ -11,7 +11,7 @@ const ErrorPage = ({ status }: { status: number }) => <h1>error {status}</h1>
 const { open, navigationRequests, requests } = createClientTest(
   {
     "/pages/users/[id].tsx": page({
-      GET: ({ params }: HandlerContext) => (params.id === "missing" ? notFound() : render(UserPage, { id: params.id ?? "" })),
+      GET: ({ params }: HandlerContext) => (params.id === "missing" ? error(404) : render(UserPage, { id: params.id ?? "" })),
       components: { UserPage },
     }),
     "/errors/error.tsx": page({
@@ -30,7 +30,7 @@ describe("エラー画面", () => {
     expect(heading()).toBe("error 404")
   })
 
-  test("遷移した先がnotFound()なら、1回のリクエストでエラー画面を表示し、URLは遷移先にする", async () => {
+  test("遷移した先がerror(404)なら、1回のリクエストでエラー画面を表示し、URLは遷移先にする", async () => {
     await open("/users/1")
     await navigate("/users/missing")
     expect(heading()).toBe("error 404")

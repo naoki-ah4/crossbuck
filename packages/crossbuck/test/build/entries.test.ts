@@ -1,8 +1,7 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises"
+import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
-import type { Manifest } from "vite"
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest"
 import { runBuild } from "../../src/build.js"
 import { createDevServer, type DevServer } from "../../src/dev.js"
@@ -51,9 +50,10 @@ describe("crossbuck()のserverとclient", () => {
   })
 
   test("buildでは、serverに渡したファイルをdist/server/index.jsにし、clientに渡したファイルの出力を読み込ませる", async () => {
-    const manifest: Manifest = JSON.parse(await readFile(path.join(state.outDir, "client/.vite/manifest.json"), "utf8"))
     const document = await homeDocument(state.builtEntry?.default.fetch)
     expect(document.querySelector("h1")?.textContent).toBe("home")
-    expect(moduleScriptSources(document)).toEqual([`/${manifest["app/entry-client.ts"]?.file}`])
+    const sources = moduleScriptSources(document)
+    expect(sources).toHaveLength(1)
+    expect(sources[0]).toMatch(/^\/assets\/entry-client-[\w-]+\.js$/)
   })
 })

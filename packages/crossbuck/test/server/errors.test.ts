@@ -1,6 +1,6 @@
 import { createElement } from "react"
 import { afterEach, describe, expect, test, vi } from "vitest"
-import { json, notFound, render, type ErrorHandlerContext, type HandlerContext } from "crossbuck"
+import { error, json, render, type ErrorHandlerContext, type HandlerContext } from "crossbuck"
 import { createTestApp, page } from "../helpers/app.js"
 import { errorMessageOf } from "../helpers/errors.js"
 import { embeddedPageData, parseHtml } from "../helpers/html.js"
@@ -12,9 +12,11 @@ const UserPage = ({ id }: { id: string }) => createElement("p", null, id)
 
 const userPages = {
   "/pages/users/[id].tsx": page({
-    GET: ({ params }: HandlerContext) => (params.id === "missing" ? notFound() : render(UserPage, { id: params.id ?? "" })),
+    GET: ({ params }: HandlerContext) => (params.id === "missing" ? error(404) : render(UserPage, { id: params.id ?? "" })),
     components: { UserPage },
   }),
+  "/pages/forbidden.tsx": page({ GET: () => error(403) }),
+  "/pages/teapot.tsx": page({ GET: () => error(418) }),
   "/pages/throws.tsx": page({
     GET: () => {
       throw new Error("handler failed")
@@ -24,7 +26,7 @@ const userPages = {
 }
 
 const errorPage = page({
-  GET: ({ status, error }: ErrorHandlerContext) => render(ErrorPage, { status, message: error?.message ?? "none" }),
+  GET: ({ status, cause }: ErrorHandlerContext) => render(ErrorPage, { status, message: cause?.message ?? "none" }),
   components: { ErrorPage },
 })
 
@@ -44,7 +46,8 @@ describe("エラー画面", () => {
     ["どのページにも一致しない", "/nope", {}, 404],
     ["メソッドのハンドラがない", "/get-only", { method: "POST" }, 405],
     ["URLが不正", "/users/%E0", {}, 400],
-    ["ハンドラがnotFound()を返した", "/users/missing", {}, 404],
+    ["ハンドラがerror(404)を返した", "/users/missing", {}, 404],
+    ["ハンドラがerror(403)を返した", "/forbidden", {}, 403],
   ])("%sときは、そのステータスでエラー画面を表示する", async (_, path, init, status) => {
     const response = await request(path, init)
     expect(response.status).toBe(status)
@@ -128,6 +131,8 @@ describe("errorを指定しないとき", () => {
     ["/get-only", { method: "POST" }, 405, "405 Method Not Allowed"],
     ["/users/%E0", {}, 400, "400 Bad Request"],
     ["/users/missing", {}, 404, "404 Not Found"],
+    ["/forbidden", {}, 403, "403 Forbidden"],
+    ["/teapot", {}, 418, "418"],
   ])("%s はCrossbuckのエラー画面を表示する", async (path, init, status, heading) => {
     const response = await requestWithoutErrorPage(path, init)
     expect(response.status).toBe(status)
@@ -148,5 +153,13 @@ describe("errorを指定しないとき", () => {
     const document = parseHtml(await (await requestWithoutErrorPage("/throws")).text())
     expect(document.querySelector("pre")).toBeNull()
     expect(document.body.textContent).not.toContain("handler failed")
+  })
+})
+
+describe("error()", () => {
+  test.each([200, 399, 600, 404.5])("400から599の整数以外を渡すとエラーにする: %s", async (status) => {
+    // 型では400から599しか渡せないので、JavaScriptから呼ばれたときの検査を確かめる
+    const message = await errorMessageOf(() => Reflect.apply(error, undefined, [status]))
+    expect(message).toContain(String(status))
   })
 })

@@ -1,4 +1,5 @@
 import { createElement, type ComponentType, type ReactElement, type ReactNode } from "react"
+import { isErrorStatus, type ErrorStatus } from "./error-page.js"
 
 export type Layout = ComponentType<{ children: ReactNode }>
 
@@ -16,8 +17,9 @@ export type RenderResult = {
   readonly options: RenderOptions
 }
 
-export type NotFoundResult = {
-  readonly kind: "notFound"
+export type ErrorResult = {
+  readonly kind: "error"
+  readonly status: ErrorStatus
 }
 
 export type RedirectStatus = 301 | 302 | 303 | 307 | 308
@@ -36,4 +38,10 @@ export const redirect = (location: string, status: RedirectStatus = 303): Respon
 
 export const json = <T>(data: T, init?: ResponseInit): Response => Response.json(data, init)
 
-export const notFound = (): NotFoundResult => ({ kind: "notFound" })
+/** エラー画面をそのステータスで表示する */
+export const error = (status: ErrorStatus): ErrorResult => {
+  if (!isErrorStatus(status)) {
+    throw new RangeError(`error() takes a status from 400 to 599, but got ${status}`)
+  }
+  return { kind: "error", status }
+}

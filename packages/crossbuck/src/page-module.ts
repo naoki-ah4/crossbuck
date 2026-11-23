@@ -1,6 +1,6 @@
 import type { ComponentType } from "react"
 
-export const httpMethods = ["GET", "QUERY", "POST", "PUT", "PATCH", "DELETE"] as const
+export const httpMethods = ["GET", "HEAD", "QUERY", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const
 
 export type HttpMethod = (typeof httpMethods)[number]
 

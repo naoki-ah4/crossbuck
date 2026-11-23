@@ -38,7 +38,7 @@ export const json = <T>(data: T, init?: ResponseInit): Response => Response.json
 /** エラー画面をそのステータスで表示する */
 export const error = (status: ErrorStatus): ErrorResult => {
   if (!isErrorStatus(status)) {
-    throw new RangeError(`error() takes a status from 400 to 599, but got ${status}`);
+    throw new RangeError(`error() takes a status from 400 to 599, but got ${String(status)}`);
   }
   return { kind: "error", status };
 };

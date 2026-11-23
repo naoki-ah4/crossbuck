@@ -46,7 +46,7 @@ afterEach(() => {
 const documentOf = async (path: string) => parseHtml(await (await request(path)).text());
 
 const loggedErrorMessage = (consoleError: MockInstance<typeof console.error>) => {
-  const [error] = consoleError.mock.calls[0] ?? [];
+  const error: unknown = consoleError.mock.calls[0]?.[0];
   return error instanceof Error ? error.message : "";
 };
 

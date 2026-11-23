@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import * as v from "valibot";
 import { json, type HandlerContext, type PageLoaders } from "crossbuck";
 import { createTestApp, page } from "../helpers/app.js";
 import { errorMessageOf } from "../helpers/errors.js";
@@ -22,7 +23,11 @@ const request = createTestApp(
   ]),
 );
 
-const routeOf = async (path: string) => (await request(path)).json();
+const echoedRouteSchema = v.looseObject({ name: v.string(), params: v.record(v.string(), v.string()) });
+
+const readEchoedRoute = async (response: Response) => v.parse(echoedRouteSchema, await response.json());
+
+const routeOf = async (path: string) => readEchoedRoute(await request(path));
 
 describe("ルーティング", () => {
   test.each([
@@ -95,7 +100,7 @@ describe("空のセグメント", () => {
   const requestEmpty = createTestApp(
     echoPages(["/pages/users/[id]/posts.tsx", "/pages/docs/[...slug].tsx", "/pages/[...rest].tsx"]),
   );
-  const emptyRouteOf = async (path: string) => (await requestEmpty(path)).json();
+  const emptyRouteOf = async (path: string) => readEchoedRoute(await requestEmpty(path));
 
   test("[id]は空のセグメントに一致しない", async () => {
     expect((await emptyRouteOf("/users//posts")).name).toBe("[...rest]");
@@ -151,7 +156,7 @@ describe("[...slug]", () => {
       "/pages/docs/guide/[...rest].tsx",
     ]),
   );
-  const docsRouteOf = async (path: string) => (await requestDocs(path)).json();
+  const docsRouteOf = async (path: string) => readEchoedRoute(await requestDocs(path));
 
   test.each([
     ["/docs/a/b", "docs/[...slug]", { slug: "a/b" }],
@@ -206,7 +211,7 @@ describe("root", () => {
     const requestWithOutside = createTestApp(echoPages(["/pages/index.tsx", "/errors/error.tsx", "/lib/tool.tsx"]));
     expect((await requestWithOutside("/errors/error")).status).toBe(404);
     expect((await requestWithOutside("/lib/tool")).status).toBe(404);
-    expect((await (await requestWithOutside("/")).json()).name).toBe("index");
+    expect((await readEchoedRoute(await requestWithOutside("/"))).name).toBe("index");
   });
 
   test.each(["/app/routes", "/app/routes/"])("rootからの相対パスがURLになる（root: %s）", async (root) => {

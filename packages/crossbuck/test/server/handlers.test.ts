@@ -82,7 +82,7 @@ describe("ALL", () => {
   );
 
   test("メソッドと同じ名前のハンドラがあれば、ALLより優先する", async () => {
-    expect((await (await request("/get-and-all")).json()).handler).toBe("GET");
+    expect(await (await request("/get-and-all")).json()).toMatchObject({ handler: "GET" });
     expect(await (await request("/get-and-all", { method: "POST" })).json()).toEqual({
       handler: "ALL",
       method: "POST",

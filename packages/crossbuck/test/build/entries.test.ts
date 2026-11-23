@@ -1,17 +1,12 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { runBuild } from "../../src/build.js";
 import { createDevServer, type DevServer } from "../../src/dev.js";
 import { moduleScriptSources, parseHtml } from "../helpers/html.js";
-
-type ServerEntry = {
-  default: {
-    fetch: (request: Request) => Response | Promise<Response>;
-  };
-};
+import { importServerEntry, type ServerEntry } from "../helpers/server-entry.js";
 
 const root = fileURLToPath(new URL("../fixtures/custom-entries", import.meta.url));
 
@@ -26,7 +21,7 @@ beforeAll(async () => {
   state.outDir = await mkdtemp(path.join(tmpdir(), "crossbuck-entries-"));
   vi.stubEnv("NODE_ENV", "production");
   await runBuild({ root, outDir: state.outDir });
-  state.builtEntry = await import(pathToFileURL(path.join(state.outDir, "server/index.js")).href);
+  state.builtEntry = await importServerEntry(state.outDir);
   vi.unstubAllEnvs();
 });
 

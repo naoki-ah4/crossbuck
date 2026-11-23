@@ -101,7 +101,7 @@ const Root = () => {
   return view.layout ? createElement(view.layout, null, element) : element;
 };
 
-const parseJson = (text: string) => {
+const parseJson = (text: string): unknown => {
   try {
     return JSON.parse(text);
   } catch {

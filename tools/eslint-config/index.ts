@@ -15,4 +15,10 @@ export default defineConfig(
       },
     },
   },
+  {
+    files: ["packages/*/test/**"],
+    rules: {
+      "@typescript-eslint/require-await": "off",
+    },
+  },
 );

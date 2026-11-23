@@ -2,17 +2,13 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { runBuild } from "../../src/build.js";
 import { modulePreloadHrefs, moduleScriptSources, parseHtml } from "../helpers/html.js";
 import { moduleShape } from "../helpers/module-shape.js";
-
-type ServerEntry = {
-  default: {
-    fetch: (request: Request) => Response | Promise<Response>;
-  };
-};
+import { readPageData } from "../helpers/page-data.js";
+import { importServerEntry, type ServerEntry } from "../helpers/server-entry.js";
 
 const root = fileURLToPath(new URL("../fixtures/basic-app", import.meta.url));
 
@@ -22,7 +18,7 @@ beforeAll(async () => {
   output.directory = await mkdtemp(path.join(tmpdir(), "crossbuck-build-"));
   vi.stubEnv("NODE_ENV", "production");
   await runBuild({ root, outDir: output.directory });
-  output.entry = await import(pathToFileURL(path.join(output.directory, "server/index.js")).href);
+  output.entry = await importServerEntry(output.directory);
   vi.unstubAllEnvs();
 });
 
@@ -114,7 +110,7 @@ describe("crossbuck build", () => {
 
   test("遷移のリクエストにはページデータのJSONを返し、リダイレクトはそのまま返す", async () => {
     const navigation = { headers: { "X-Crossbuck-Navigation": "1" } };
-    expect((await (await request("/users/42", navigation)).json()).component).toBe("UserPage");
+    expect((await readPageData(await request("/users/42", navigation))).component).toBe("UserPage");
     const redirectResponse = await request("/users/me", navigation);
     expect(redirectResponse.status).toBe(303);
     expect(redirectResponse.headers.get("Location")).toBe("/users/1");

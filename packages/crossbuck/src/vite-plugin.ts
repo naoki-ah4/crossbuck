@@ -145,15 +145,24 @@ export const crossbuck = ({ pages, server, client }: CrossbuckPluginOptions): Pl
     },
     configureServer: (server) => {
       server.watcher.add(state.pagesFile);
-      server.watcher.on("change", async (file) => {
-        if (path.resolve(file) !== state.pagesFile) {
+      const reloadPages = async () => {
+        try {
+          state.isPage = await loadPageMatcher(state.pagesFile, state.root);
+        } catch (error) {
+          server.config.logger.error(`Failed to load ${state.pagesFile}`, {
+            error: error instanceof Error ? error : null,
+          });
           return;
         }
-        state.isPage = await loadPageMatcher(state.pagesFile, state.root);
         for (const environment of Object.values(server.environments)) {
           environment.moduleGraph.invalidateAll();
         }
         server.ws.send({ type: "full-reload" });
+      };
+      server.watcher.on("change", (file) => {
+        if (path.resolve(file) === state.pagesFile) {
+          void reloadPages();
+        }
       });
     },
     resolveId: (id) => {
@@ -162,7 +171,7 @@ export const crossbuck = ({ pages, server, client }: CrossbuckPluginOptions): Pl
       }
       return id === serverEntryModuleId ? resolvedServerEntryModuleId : undefined;
     },
-    load: async (id) => {
+    load: (id) => {
       if (id === resolvedServerEntryModuleId) {
         return `export { default } from ${JSON.stringify(state.serverEntryFile)}`;
       }

@@ -6,8 +6,9 @@ import { renderToNavigationResponse, renderToResponse } from "./html.js";
 import {
   allMethodsHandlerName,
   findComponentName,
-  findExportedFunction,
+  findExport,
   httpMethods,
+  isFunctionOf,
   isHttpMethod,
   navigationHeader,
   type PageData,
@@ -54,19 +55,39 @@ export type CrossbuckApp = Hono & {
   readonly [notFoundHandlerKey]: NotFoundHandler;
 };
 
+const findExportedHandler = <M>(page: M, name: string): Handler | undefined => {
+  const exported = findExport(page, name);
+  return isFunctionOf<Handler>(exported) ? exported : undefined;
+};
+
 const findMethodHandler = <M>(page: M, method: string): Handler | undefined =>
-  isHttpMethod(method) ? findExportedFunction(page, method) : undefined;
+  isHttpMethod(method) ? findExportedHandler(page, method) : undefined;
 
 const findHandler = <M>(page: M, method: string): Handler | undefined =>
   findMethodHandler(page, method) ??
   (method === "HEAD" ? findMethodHandler(page, "GET") : undefined) ??
-  findExportedFunction(page, allMethodsHandlerName);
+  findExportedHandler(page, allMethodsHandlerName);
 
 const allowedMethods = <M>(page: M): string =>
   httpMethods.filter((method) => method === "OPTIONS" || findHandler(page, method) !== undefined).join(", ");
 
 const isErrorResult = (result: HandlerResult): result is ErrorResult =>
   !(result instanceof Response) && result.kind === "error";
+
+const isHandlerResult = (value: unknown): value is HandlerResult =>
+  value instanceof Response ||
+  (typeof value === "object" &&
+    value !== null &&
+    "kind" in value &&
+    (value.kind === "render" || (value.kind === "error" && "status" in value && typeof value.status === "number")));
+
+const toHandlerResult = async (key: string, returned: unknown): Promise<HandlerResult> => {
+  const result = await returned;
+  if (!isHandlerResult(result)) {
+    throw new Error(`The handler in ${key} must return render(), a Response, or error()`);
+  }
+  return result;
+};
 
 const withHeader = (response: Response, name: string, value: string): Response => {
   const copied = new Response(response.body, response);
@@ -129,12 +150,11 @@ export const createApp = <M>(pages: PageLoaders<M>, options: AppOptions): Crossb
     const request = c.req.raw;
     try {
       const page = await load();
-      const handler = findExportedFunction(page, "GET");
-      if (!handler) {
+      const exported = findExport(page, "GET");
+      if (!isFunctionOf<ErrorHandler<E>>(exported)) {
         throw new Error(`The error page ${errorPageKey} does not export GET`);
       }
-      const context: ErrorHandlerContext<E> = { request, params: {}, c, status, cause };
-      const result: HandlerResult = await handler(context);
+      const result = await toHandlerResult(errorPageKey, exported({ request, params: {}, c, status, cause }));
       if (isErrorResult(result)) {
         return builtInErrorResponse(status, cause);
       }
@@ -150,7 +170,7 @@ export const createApp = <M>(pages: PageLoaders<M>, options: AppOptions): Crossb
   const app = new Hono();
 
   for (const route of routes) {
-    const handlePage = async (c: Context): Promise<Response> => {
+    const handlePage = async (c: Context<BlankEnv>): Promise<Response> => {
       const request = c.req.raw;
       const page = await route.value.load();
       const handler = findHandler(page, request.method);
@@ -160,7 +180,7 @@ export const createApp = <M>(pages: PageLoaders<M>, options: AppOptions): Crossb
           : withHeader(await renderErrorPage(c, 405, undefined), "Allow", allowedMethods(page));
       }
       const params = toParams(route, c.req.param(), c.req.path);
-      const result = await handler({ request, params, c });
+      const result = await toHandlerResult(route.value.key, handler({ request, params, c }));
       if (isErrorResult(result)) {
         return renderErrorPage(c, result.status, undefined);
       }

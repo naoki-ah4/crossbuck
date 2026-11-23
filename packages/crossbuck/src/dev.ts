@@ -50,7 +50,9 @@ export type DevOptions = {
 export const startDevServer = async ({ port }: DevOptions): Promise<void> => {
   const devServer = await createDevServer();
   const listener = getRequestListener(devServer.fetch);
-  devServer.vite.middlewares.use((incoming, outgoing) => listener(incoming, outgoing));
+  devServer.vite.middlewares.use((incoming, outgoing) => {
+    void listener(incoming, outgoing);
+  });
   createHttpServer(devServer.vite.middlewares).listen(port, () => {
     console.log(`http://localhost:${port}`);
   });

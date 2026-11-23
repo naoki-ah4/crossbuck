@@ -4,12 +4,20 @@ import { createServer, type Server } from "node:http";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { getRequestListener } from "@hono/node-server";
+import { isFunctionOf } from "./page-module.js";
 import { defaultOutDir, outputDirectories } from "./vite-plugin.js";
 
-type ServerEntry = {
-  default: {
-    fetch: (request: Request) => Response | Promise<Response>;
-  };
+type FetchHandler = (request: Request) => Response | Promise<Response>;
+
+const findServerEntryFetch = (entry: unknown): FetchHandler | undefined => {
+  if (typeof entry !== "object" || entry === null || !("default" in entry)) {
+    return undefined;
+  }
+  const app = entry.default;
+  if (typeof app !== "object" || app === null || !("fetch" in app) || !isFunctionOf<FetchHandler>(app.fetch)) {
+    return undefined;
+  }
+  return app.fetch.bind(app);
 };
 
 export type StartOptions = {
@@ -58,7 +66,11 @@ export const createProductionServer = async ({
   outDir = defaultOutDir,
 }: ProductionServerOptions = {}): Promise<Server> => {
   const directories = outputDirectories(path.resolve(root, outDir));
-  const entry: ServerEntry = await import(pathToFileURL(path.join(directories.server, "index.js")).href);
+  const entryPath = path.join(directories.server, "index.js");
+  const fetch = findServerEntryFetch(await import(pathToFileURL(entryPath).href));
+  if (!fetch) {
+    throw new Error(`${entryPath} must export a default object with a fetch method, such as a Hono app`);
+  }
 
   const listener = getRequestListener(async (request) => {
     const { pathname } = new URL(request.url);
@@ -66,10 +78,12 @@ export const createProductionServer = async ({
       request.method === "GET" || request.method === "HEAD"
         ? await findStaticFile(directories.client, pathname)
         : undefined;
-    return staticFile ? serveStaticFile(staticFile, pathname) : entry.default.fetch(request);
+    return staticFile ? serveStaticFile(staticFile, pathname) : fetch(request);
   });
 
-  return createServer(listener);
+  return createServer((incoming, outgoing) => {
+    void listener(incoming, outgoing);
+  });
 };
 
 export const startServer = async ({ port }: StartOptions): Promise<void> => {

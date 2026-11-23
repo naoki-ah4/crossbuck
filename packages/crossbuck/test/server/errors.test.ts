@@ -5,6 +5,7 @@ import { error, json, render, type ErrorHandlerContext, type HandlerContext } fr
 import { createTestApp, page } from "../helpers/app.js";
 import { errorMessageOf } from "../helpers/errors.js";
 import { embeddedPageData, parseHtml } from "../helpers/html.js";
+import { readPageData } from "../helpers/page-data.js";
 
 const ErrorPage = ({ status, message }: { status: number; message: string }) =>
   createElement("h1", null, `error ${status}: ${message}`);
@@ -106,7 +107,7 @@ describe("エラー画面", () => {
     const response = await request("/nope", { headers: { "X-Crossbuck-Navigation": "1" } });
     expect(response.status).toBe(404);
     expect(response.headers.get("X-Crossbuck-Navigation")).toBe("1");
-    expect((await response.json()).page).toBe("/errors/error.tsx");
+    expect((await readPageData(response)).page).toBe("/errors/error.tsx");
   });
 
   test("エラー画面がResponseを返せば、そのまま返す", async () => {
@@ -179,7 +180,9 @@ describe("errorを指定しないとき", () => {
 describe("error()", () => {
   test.each([200, 399, 600, 404.5])("400から599の整数以外を渡すとエラーにする: %s", async (status) => {
     // 型では400から599しか渡せないので、JavaScriptから呼ばれたときの検査を確かめる
-    const message = await errorMessageOf(() => Reflect.apply(error, undefined, [status]));
+    const message = await errorMessageOf(() => {
+      Reflect.apply(error, undefined, [status]);
+    });
     expect(message).toContain(String(status));
   });
 });

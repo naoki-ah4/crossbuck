@@ -1,4 +1,6 @@
 import { Window } from "happy-dom";
+import * as v from "valibot";
+import { pageDataSchema } from "./page-data.js";
 
 export const parseHtml = (html: string) => new new Window().DOMParser().parseFromString(html, "text/html");
 
@@ -11,4 +13,4 @@ export const modulePreloadHrefs = (document: ParsedHtml): string[] =>
   [...document.querySelectorAll('link[rel="modulepreload"]')].map((link) => link.getAttribute("href") ?? "");
 
 export const embeddedPageData = (document: ParsedHtml) =>
-  JSON.parse(document.getElementById("__crossbuck")?.textContent ?? "null");
+  v.parse(pageDataSchema, JSON.parse(document.getElementById("__crossbuck")?.textContent ?? "null"));

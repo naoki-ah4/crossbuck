@@ -1,7 +1,16 @@
 import eslintComments from "@eslint-community/eslint-plugin-eslint-comments/configs";
 import js from "@eslint/js";
 import { defineConfig, globalIgnores } from "eslint/config";
-import tseslint from "typescript-eslint";
+import tseslint, { type CompatiblePlugin } from "typescript-eslint";
+import { componentPascalCase } from "./rules/component-pascal-case.ts";
+
+const crossbuckPluginDefinition = {
+  meta: { name: "crossbuck" },
+  rules: { "component-pascal-case": componentPascalCase },
+};
+
+// ESLint と typescript-eslint でルールの型が合わないので、typescript-eslint と同じ緩い型で渡す
+const crossbuckPlugin: CompatiblePlugin = crossbuckPluginDefinition;
 
 const handlerExportNames = "^(GET|HEAD|QUERY|POST|PUT|PATCH|DELETE|OPTIONS|ALL)$";
 
@@ -11,6 +20,9 @@ export default defineConfig(
   tseslint.configs.recommendedTypeChecked,
   eslintComments.recommended,
   {
+    plugins: {
+      crossbuck: crossbuckPlugin,
+    },
     linterOptions: {
       reportUnusedDisableDirectives: "error",
     },
@@ -22,6 +34,7 @@ export default defineConfig(
       },
     },
     rules: {
+      "crossbuck/component-pascal-case": "error",
       "@eslint-community/eslint-comments/require-description": "error",
       "@typescript-eslint/consistent-type-assertions": ["error", { assertionStyle: "never" }],
       "@typescript-eslint/no-non-null-assertion": "error",

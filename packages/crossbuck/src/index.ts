@@ -1,4 +1,4 @@
-export { render, redirect, json, notFound } from "./render.js"
+export { render, include, redirect, json, notFound } from "./render.js"
 export type { Layout, NotFoundResult, RenderOptions, RenderResult, RedirectStatus } from "./render.js"
 export { createApp } from "./app.js"
 export type {

@@ -63,6 +63,14 @@ describe("crossbuck dev", () => {
     expect(Object.keys(shape.imports).filter((source) => source.includes("lib/users"))).toEqual([])
   })
 
+  test.each([
+    ["/chosen-layout", "MainLayout"],
+    ["/chosen-layout?plain", "PlainLayout"],
+  ])("include()に並べたレイアウトは、実行時に選んでも特定できる（%s）", async (path, layout) => {
+    const response = await request(path, { headers: { "X-Crossbuck-Navigation": "1" } })
+    expect(await response.json()).toMatchObject({ component: "ChosenLayoutPage", layout })
+  })
+
   test("どのページにも一致しなければ、errorに指定したエラー画面を404で表示する", async () => {
     const response = await request("/nope")
     expect(response.status).toBe(404)

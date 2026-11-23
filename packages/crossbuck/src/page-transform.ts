@@ -24,7 +24,7 @@ const applyEdits = (code: string, edits: readonly Edit[]): string =>
     .toSorted((a, b) => b.start - a.start)
     .reduce((result, edit) => result.slice(0, edit.start) + edit.text + result.slice(edit.end), code)
 
-const findRenderLocalName = (program: ESTree.Program): string | undefined =>
+const findCrossbuckImportLocalName = (program: ESTree.Program, importedName: string): string | undefined =>
   program.body
     .filter((statement) => statement.type === "ImportDeclaration" && statement.source.value === "crossbuck")
     .flatMap((statement) => (statement.type === "ImportDeclaration" ? statement.specifiers : []))
@@ -32,8 +32,11 @@ const findRenderLocalName = (program: ESTree.Program): string | undefined =>
       (specifier) =>
         specifier.type === "ImportSpecifier" &&
         specifier.imported.type === "Identifier" &&
-        specifier.imported.name === "render",
+        specifier.imported.name === importedName,
     )?.local.name
+
+const isCallTo = (node: ESTree.Expression, name: string): node is ESTree.CallExpression =>
+  node.type === "CallExpression" && node.callee.type === "Identifier" && node.callee.name === name
 
 const findLayoutName = (argument: ESTree.Argument | undefined): string | undefined => {
   if (argument?.type !== "ObjectExpression") {
@@ -47,28 +50,73 @@ const findLayoutName = (argument: ESTree.Argument | undefined): string | undefin
     : undefined
 }
 
-const collectRenderedComponentNames = (program: ESTree.Program): Set<string> => {
-  const renderName = findRenderLocalName(program)
-  const names = new Set<string>()
+const collectRenderedComponentNames = (program: ESTree.Program): string[] => {
+  const renderName = findCrossbuckImportLocalName(program, "render")
   if (!renderName) {
-    return names
+    return []
   }
+  const names: string[] = []
   new Visitor({
     CallExpression: (node) => {
-      if (node.callee.type !== "Identifier" || node.callee.name !== renderName) {
+      if (!isCallTo(node, renderName)) {
         return
       }
       const [component, , options] = node.arguments
       if (component?.type === "Identifier") {
-        names.add(component.name)
+        names.push(component.name)
       }
       const layoutName = findLayoutName(options)
       if (layoutName) {
-        names.add(layoutName)
+        names.push(layoutName)
       }
     },
   }).visit(program)
   return names
+}
+
+const countCalls = (program: ESTree.Program, name: string): number => {
+  const counter = { count: 0 }
+  new Visitor({
+    CallExpression: (node) => {
+      if (isCallTo(node, name)) {
+        counter.count += 1
+      }
+    },
+  }).visit(program)
+  return counter.count
+}
+
+type IncludeStatement = {
+  statement: ESTree.ExpressionStatement
+  componentNames: string[]
+}
+
+const toIncludeStatement = (id: string, statement: ESTree.ExpressionStatement, call: ESTree.CallExpression): IncludeStatement => ({
+  statement,
+  componentNames: call.arguments.map((argument) => {
+    if (argument.type !== "Identifier") {
+      throw new Error(`Pass components to include() by name in ${id}, e.g. include(AdminLayout)`)
+    }
+    return argument.name
+  }),
+})
+
+const findIncludeStatements = (id: string, program: ESTree.Program): IncludeStatement[] => {
+  const includeName = findCrossbuckImportLocalName(program, "include")
+  if (!includeName) {
+    return []
+  }
+  const includeStatements = program.body
+    .map((statement) =>
+      statement.type === "ExpressionStatement" && isCallTo(statement.expression, includeName)
+        ? toIncludeStatement(id, statement, statement.expression)
+        : undefined,
+    )
+    .filter((includeStatement) => includeStatement !== undefined)
+  if (includeStatements.length !== countCalls(program, includeName)) {
+    throw new Error(`Call include() at the top level of ${id}`)
+  }
+  return includeStatements
 }
 
 const isHandlerDeclaration = (declaration: ESTree.Declaration | null): boolean => {
@@ -187,11 +235,17 @@ const assertNoBuiltinImports = (id: string, code: string): void => {
 
 export const transformPageModule = (id: string, code: string, environment: "server" | "client"): string => {
   const program = parseProgram(id, code)
-  const exportedComponents = componentsExport(collectRenderedComponentNames(program))
+  const includeStatements = findIncludeStatements(id, program)
+  const componentNames = new Set([
+    ...collectRenderedComponentNames(program),
+    ...includeStatements.flatMap(({ componentNames }) => componentNames),
+  ])
+  const exportedComponents = componentsExport(componentNames)
   if (environment === "server") {
     return code + exportedComponents
   }
-  const withoutHandlers = applyEdits(code, findHandlerExportEdits(program, code)) + exportedComponents
+  const includeEdits = includeStatements.map(({ statement }): Edit => ({ start: statement.start, end: statement.end, text: "" }))
+  const withoutHandlers = applyEdits(code, [...findHandlerExportEdits(program, code), ...includeEdits]) + exportedComponents
   const clientCode = removeOrphans(id, withoutHandlers, findReferencedTopLevelNames(program))
   assertNoBuiltinImports(id, clientCode)
   return clientCode

@@ -101,3 +101,17 @@ describe("render()の描画", () => {
     expect(message).toMatch(/layout/i)
   })
 })
+
+describe("include()の案内", () => {
+  test("特定できないコンポーネントのエラーは、include()に並べるよう案内する", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    await request("/unregistered")
+    expect(loggedErrorMessage(consoleError)).toContain("include(")
+  })
+
+  test("特定できないレイアウトのエラーは、include()に並べるよう案内する", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    await request("/unregistered-layout")
+    expect(loggedErrorMessage(consoleError)).toContain("include(")
+  })
+})

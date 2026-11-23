@@ -35,6 +35,23 @@ import { MainLayout } from "../../layouts/main"
 export const GET = () => render(UserPage, props, { layout: MainLayout })
 ```
 
+## include()
+
+`render()` のコンポーネントと `layout` は、名前で直接書きます。変数や関数を通して渡すときは、渡すものをページファイルのトップレベルで `include()` に名前で並べます。
+
+```tsx
+import { include, render } from "crossbuck"
+import { AdminLayout, MainLayout } from "../layouts"
+
+include(AdminLayout, MainLayout)
+
+export const GET = ({ request }) => render(UserPage, props, { layout: chooseLayout(request) })
+```
+
+`include()` は、ビルド時に読む宣言です。実行時には何もしません。トップレベル以外で呼んだり、名前以外を渡したりすると、ビルドがエラーになります。
+
+`render()` に渡したものが、名前で直接書いたものにも `include()` に並べたものにもなければ、エラーになります。
+
 ## 状態が残るもの、リセットされるもの
 
 `<Link>` でページを移ったとき([navigation.md](./navigation.md))、状態は次のように扱います。

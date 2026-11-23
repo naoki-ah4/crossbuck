@@ -50,11 +50,11 @@ const isNotFound = (result: HandlerResult): result is NotFoundResult =>
 const toPageData = <M>(key: string, page: M, result: RenderResult): PageData => {
   const component = findComponentName(page, result.component)
   if (!component) {
-    throw new Error(`Cannot identify the component passed to render() in ${key}. Pass a component by name, e.g. render(Page, props).`)
+    throw new Error(`Cannot identify the component passed to render() in ${key}. Pass a component by name, e.g. render(Page, props), or list it in include(), e.g. include(Page).`)
   }
   const layout = result.options.layout ? findComponentName(page, result.options.layout) : undefined
   if (result.options.layout && !layout) {
-    throw new Error(`Cannot identify the layout passed to render() in ${key}. Pass a layout by name in an object literal, e.g. { layout: MainLayout }.`)
+    throw new Error(`Cannot identify the layout passed to render() in ${key}. Pass a layout by name in an object literal, e.g. { layout: MainLayout }, or list it in include(), e.g. include(MainLayout).`)
   }
   return { page: key, component, layout, props: result.props }
 }

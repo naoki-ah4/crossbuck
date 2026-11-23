@@ -1,0 +1,7 @@
+{
+  "*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}": [
+    "oxfmt --no-error-on-unmatched-pattern",
+    "eslint --no-warn-ignored --max-warnings 0"
+  ],
+  "!(*.{js,jsx,mjs,cjs,ts,tsx,mts,cts})": "oxfmt --no-error-on-unmatched-pattern"
+}

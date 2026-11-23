@@ -8,13 +8,16 @@
     "test": "pnpm -r test",
     "lint": "eslint .",
     "format": "oxfmt",
-    "format:check": "oxfmt --check"
+    "format:check": "oxfmt --check",
+    "prepare": "husky"
   },
   "devDependencies": {
     "@crossbuck/eslint-config": "workspace:*",
     "@types/node": "^24.0.0",
     "eslint": "^10.15.0",
+    "husky": "^9.1.7",
     "jiti": "^2.7.0",
+    "lint-staged": "^17.6.2",
     "oxfmt": "^0.79.0",
     "typescript": "^7.0.2"
   },

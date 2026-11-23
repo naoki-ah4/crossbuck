@@ -4,7 +4,7 @@ import { createServer, type Server } from "node:http";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { getRequestListener } from "@hono/node-server";
-import { toFunctionOf } from "./page-module.js";
+import { functionOf } from "./page-module.js";
 import { defaultOutDir, outputDirectories } from "./vite-plugin.js";
 
 type FetchHandler = (request: Request) => Response | Promise<Response>;
@@ -17,7 +17,7 @@ const findServerEntryFetch = <E>(entry: E): FetchHandler | undefined => {
   if (typeof app !== "object" || app === null || !("fetch" in app)) {
     return undefined;
   }
-  return toFunctionOf<FetchHandler>(app.fetch)?.bind(app);
+  return functionOf<FetchHandler>()(app.fetch)?.bind(app);
 };
 
 export type StartOptions = {

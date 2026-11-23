@@ -7,10 +7,10 @@ import {
   allMethodsHandlerName,
   findComponentName,
   findExport,
+  functionOf,
   httpMethods,
   isHttpMethod,
   navigationHeader,
-  toFunctionOf,
   type PageData,
 } from "./page-module.js";
 import type { ErrorResult, RenderResult } from "./render.js";
@@ -55,7 +55,7 @@ export type CrossbuckApp = Hono & {
   readonly [notFoundHandlerKey]: NotFoundHandler;
 };
 
-const findExportedHandler = <M>(page: M, name: string) => findExport(page, name, toFunctionOf<Handler>);
+const findExportedHandler = <M>(page: M, name: string) => findExport(page, name, functionOf<Handler>());
 
 const findMethodHandler = <M>(page: M, method: string): Handler | undefined =>
   isHttpMethod(method) ? findExportedHandler(page, method) : undefined;
@@ -155,7 +155,7 @@ export const createApp = <M>(pages: PageLoaders<M>, options: AppOptions): Crossb
     const request = c.req.raw;
     try {
       const page = await load();
-      const handler = findExport(page, "GET", toFunctionOf<ErrorHandler<E>>);
+      const handler = findExport(page, "GET", functionOf<ErrorHandler<E>>());
       if (!handler) {
         throw new Error(`The error page ${errorPageKey} does not export GET`);
       }

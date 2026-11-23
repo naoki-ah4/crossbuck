@@ -44,27 +44,30 @@ export const parsePageData = <T>(data: T): PageData | undefined => {
 export const isHttpMethod = (method: string): method is HttpMethod =>
   httpMethods.some((httpMethod) => httpMethod === method);
 
-type Callable = ((...args: never[]) => unknown) | (abstract new (...args: never[]) => unknown);
+type Callable = ((...args: never[]) => void) | (abstract new (...args: never[]) => object);
 
 /** 引数と戻り値の型は実行時に確かめられないので、関数であることだけを確かめる */
-const isFunctionOf = <F extends Callable>(value: unknown): value is F => typeof value === "function";
+const isFunctionOf = <F, V>(value: V): value is V & F => typeof value === "function";
 
-export const toFunctionOf = <F extends Callable>(value: unknown): F | undefined =>
-  isFunctionOf<F>(value) ? value : undefined;
+export const functionOf =
+  <F extends Callable>() =>
+  <V>(value: V): F | undefined =>
+    isFunctionOf<F, V>(value) ? value : undefined;
 
-const toComponent = toFunctionOf<ComponentType<object>>;
-
-const toEntryMap = <V>(value: V): Map<string, unknown> =>
-  new Map(Object.entries(typeof value === "object" && value !== null ? value : {}));
+const toComponent = functionOf<ComponentType<object>>();
 
 const toComponentMap = <V>(value: V) =>
-  new Map([...toEntryMap(value)].map(([name, exported]) => [name, toComponent(exported)] as const));
+  new Map(
+    Object.entries(typeof value === "object" && value !== null ? value : {}).map(
+      ([name, exported]) => [name, toComponent(exported)] as const,
+    ),
+  );
 
 const toComponentList = <V>(value: V) => (Array.isArray(value) ? value.map(toComponent) : []);
 
 /** ページのモジュールのexportを取り出し、parseで期待する形に変える */
-export const findExport = <M, T>(page: M, name: string, parse: (exported: unknown) => T): T =>
-  parse(toEntryMap(page).get(name));
+export const findExport = <M, T>(page: M, name: string, parse: <V>(exported: V) => T): T =>
+  parse(typeof page === "object" && page !== null && Object.hasOwn(page, name) ? Reflect.get(page, name) : undefined);
 
 const findComponents = <M>(page: M) => findExport(page, componentsExportName, toComponentMap);
 

@@ -64,9 +64,9 @@ describe("crossbuck dev", () => {
   })
 
   test.each([
-    ["/chosen-layout", "MainLayout"],
-    ["/chosen-layout?plain", "PlainLayout"],
-  ])("include()に並べたレイアウトは、実行時に選んでも特定できる（%s）", async (path, layout) => {
+    ["/chosen-layout", "include[0]"],
+    ["/chosen-layout?plain", "include[1]"],
+  ])("includeに並べたレイアウトは、実行時に選んでも特定できる（%s）", async (path, layout) => {
     const response = await request(path, { headers: { "X-Crossbuck-Navigation": "1" } })
     expect(await response.json()).toMatchObject({ component: "ChosenLayoutPage", layout })
   })

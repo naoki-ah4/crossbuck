@@ -8,6 +8,7 @@ export type TestPage<E extends Env = BlankEnv> = Partial<Record<Exclude<HttpMeth
   GET?: Handler<E> | ErrorHandler<E>
   /** render()に渡すコンポーネントとレイアウト。本来はViteのプラグインがページに登録する */
   components?: Record<string, object>
+  include?: readonly object[]
 }
 
 export const page =

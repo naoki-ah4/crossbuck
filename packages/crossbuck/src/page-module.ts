@@ -11,6 +11,8 @@ export const isHandlerExportName = (name: string): boolean =>
 
 export const componentsExportName = "__crossbuckComponents"
 
+export const includeExportName = "include"
+
 export const pageDataElementId = "__crossbuck"
 
 export const rootElementId = "root"
@@ -50,11 +52,29 @@ const findComponents = <M>(page: M) => {
   return typeof components === "object" && components !== null ? new Map(Object.entries(components)) : new Map()
 }
 
+const findIncludedComponents = <M>(page: M) => {
+  const included = findExport(page, includeExportName)
+  return Array.isArray(included) ? included : []
+}
+
+const includedComponentNamePattern = /^include\[(\d+)\]$/
+
+const findIncludedComponentName = <M>(page: M, component: object): string | undefined => {
+  const index = findIncludedComponents(page).indexOf(component)
+  return index === -1 ? undefined : `include[${index}]`
+}
+
+const findIncludedComponent = <M>(page: M, name: string) => {
+  const index = includedComponentNamePattern.exec(name)?.[1]
+  return index === undefined ? undefined : findIncludedComponents(page)[Number(index)]
+}
+
+/** ページデータに入れる名前。render()に名前で書いたものはその名前、includeに並べたものは `include[位置]` */
 export const findComponentName = <M>(page: M, component: object): string | undefined =>
-  [...findComponents(page)].find(([, value]) => value === component)?.[0]
+  [...findComponents(page)].find(([, value]) => value === component)?.[0] ?? findIncludedComponentName(page, component)
 
 export const findComponent = <M>(page: M, name: string): ComponentType<object> | undefined => {
-  const component = findComponents(page).get(name)
+  const component = findComponents(page).get(name) ?? findIncludedComponent(page, name)
   return typeof component === "function" ? component : undefined
 }
 

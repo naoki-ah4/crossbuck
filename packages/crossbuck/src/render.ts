@@ -30,9 +30,6 @@ export const render = <P extends object>(
   options: RenderOptions = {},
 ): RenderResult => ({ kind: "render", component, element: createElement(component, props), props, options })
 
-/** render()に名前で直接書かずに渡すコンポーネントとレイアウトを、ページファイルのトップレベルで並べる */
-export const include = (..._components: readonly ComponentType<never>[]): void => undefined
-
 export const redirect = (location: string, status: RedirectStatus = 303): Response =>
   new Response(null, { status, headers: { Location: location } })
 

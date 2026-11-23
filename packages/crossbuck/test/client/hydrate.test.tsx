@@ -22,6 +22,10 @@ const pages = {
     GET: () => render(CounterPage, { label: "<count>" }, { layout: MainLayout }),
     components: { CounterPage, MainLayout },
   }),
+  "/pages/included.tsx": page({
+    GET: () => render(CounterPage, { label: "included" }, { layout: MainLayout }),
+    include: [MainLayout, CounterPage],
+  }),
 }
 
 const { open, loadServerHtml } = createClientTest(pages)
@@ -38,6 +42,13 @@ describe("hydrate", () => {
     await vi.waitFor(() => expect(button()?.textContent).toBe("<count>: 1"))
     expect(button()).toBe(serverButton)
     expect(consoleError).not.toHaveBeenCalled()
+  })
+
+  test("includeに並べたコンポーネントとレイアウトで、ハイドレートする", async () => {
+    await open("/included")
+    expect(document.querySelector("main > button")?.textContent).toBe("included: 0")
+    button()?.click()
+    await vi.waitFor(() => expect(button()?.textContent).toBe("included: 1"))
   })
 
   test.each([

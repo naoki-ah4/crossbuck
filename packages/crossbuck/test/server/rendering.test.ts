@@ -29,6 +29,10 @@ const request = createTestApp({
   "/pages/unregistered.tsx": page({
     GET: () => render(HomePage, { message: "" }),
   }),
+  "/pages/included.tsx": page({
+    GET: () => render(HomePage, { message: "included" }, { layout: MainLayout }),
+    include: [MainLayout, HomePage],
+  }),
   "/pages/unregistered-layout.tsx": page({
     GET: () => render(HomePage, { message: "" }, { layout: MainLayout }),
     components: { HomePage },
@@ -68,6 +72,15 @@ describe("render()の描画", () => {
     })
   })
 
+  test("includeに並べたものは、ページデータでincludeの位置で示す", async () => {
+    expect(embeddedPageData(await documentOf("/included"))).toEqual({
+      page: "/pages/included.tsx",
+      component: "include[1]",
+      layout: "include[0]",
+      props: { message: "included" },
+    })
+  })
+
   test("propsに</script>が含まれていても、ページデータは壊れず、要素も増えない", async () => {
     const document = await documentOf("/injection")
     expect(embeddedPageData(document).props).toEqual({ message: scriptInjection })
@@ -102,16 +115,16 @@ describe("render()の描画", () => {
   })
 })
 
-describe("include()の案内", () => {
-  test("特定できないコンポーネントのエラーは、include()に並べるよう案内する", async () => {
+describe("includeの案内", () => {
+  test("特定できないコンポーネントのエラーは、includeに並べるよう案内する", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined)
     await request("/unregistered")
-    expect(loggedErrorMessage(consoleError)).toContain("include(")
+    expect(loggedErrorMessage(consoleError)).toContain("export const include")
   })
 
-  test("特定できないレイアウトのエラーは、include()に並べるよう案内する", async () => {
+  test("特定できないレイアウトのエラーは、includeに並べるよう案内する", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined)
     await request("/unregistered-layout")
-    expect(loggedErrorMessage(consoleError)).toContain("include(")
+    expect(loggedErrorMessage(consoleError)).toContain("export const include")
   })
 })

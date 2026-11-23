@@ -1,10 +1,10 @@
-import { include, render, type HandlerContext, type Layout } from "crossbuck"
+import { render, type HandlerContext, type Layout } from "crossbuck"
 import type { ReactNode } from "react"
 import { MainLayout } from "../layouts/main"
 
 const PlainLayout = ({ children }: { children: ReactNode }) => <div>{children}</div>
 
-include(MainLayout, PlainLayout)
+export const include = [MainLayout, PlainLayout]
 
 const chooseLayout = (request: Request): Layout => (new URL(request.url).searchParams.has("plain") ? PlainLayout : MainLayout)
 

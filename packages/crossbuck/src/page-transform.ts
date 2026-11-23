@@ -74,51 +74,6 @@ const collectRenderedComponentNames = (program: ESTree.Program): string[] => {
   return names
 }
 
-const countCalls = (program: ESTree.Program, name: string): number => {
-  const counter = { count: 0 }
-  new Visitor({
-    CallExpression: (node) => {
-      if (isCallTo(node, name)) {
-        counter.count += 1
-      }
-    },
-  }).visit(program)
-  return counter.count
-}
-
-type IncludeStatement = {
-  statement: ESTree.ExpressionStatement
-  componentNames: string[]
-}
-
-const toIncludeStatement = (id: string, statement: ESTree.ExpressionStatement, call: ESTree.CallExpression): IncludeStatement => ({
-  statement,
-  componentNames: call.arguments.map((argument) => {
-    if (argument.type !== "Identifier") {
-      throw new Error(`Pass components to include() by name in ${id}, e.g. include(AdminLayout)`)
-    }
-    return argument.name
-  }),
-})
-
-const findIncludeStatements = (id: string, program: ESTree.Program): IncludeStatement[] => {
-  const includeName = findCrossbuckImportLocalName(program, "include")
-  if (!includeName) {
-    return []
-  }
-  const includeStatements = program.body
-    .map((statement) =>
-      statement.type === "ExpressionStatement" && isCallTo(statement.expression, includeName)
-        ? toIncludeStatement(id, statement, statement.expression)
-        : undefined,
-    )
-    .filter((includeStatement) => includeStatement !== undefined)
-  if (includeStatements.length !== countCalls(program, includeName)) {
-    throw new Error(`Call include() at the top level of ${id}`)
-  }
-  return includeStatements
-}
-
 const isHandlerDeclaration = (declaration: ESTree.Declaration | null): boolean => {
   if (declaration?.type === "FunctionDeclaration") {
     return declaration.id !== null && isHandlerExportName(declaration.id.name)
@@ -235,17 +190,11 @@ const assertNoBuiltinImports = (id: string, code: string): void => {
 
 export const transformPageModule = (id: string, code: string, environment: "server" | "client"): string => {
   const program = parseProgram(id, code)
-  const includeStatements = findIncludeStatements(id, program)
-  const componentNames = new Set([
-    ...collectRenderedComponentNames(program),
-    ...includeStatements.flatMap(({ componentNames }) => componentNames),
-  ])
-  const exportedComponents = componentsExport(componentNames)
+  const exportedComponents = componentsExport(new Set(collectRenderedComponentNames(program)))
   if (environment === "server") {
     return code + exportedComponents
   }
-  const includeEdits = includeStatements.map(({ statement }): Edit => ({ start: statement.start, end: statement.end, text: "" }))
-  const withoutHandlers = applyEdits(code, [...findHandlerExportEdits(program, code), ...includeEdits]) + exportedComponents
+  const withoutHandlers = applyEdits(code, findHandlerExportEdits(program, code)) + exportedComponents
   const clientCode = removeOrphans(id, withoutHandlers, findReferencedTopLevelNames(program))
   assertNoBuiltinImports(id, clientCode)
   return clientCode

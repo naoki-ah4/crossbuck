@@ -41,56 +41,23 @@ const Page = () => null;
   })
 })
 
-describe("include()", () => {
-  const code = `
-import { include, render } from "crossbuck";
+describe("include", () => {
+  test("ブラウザ向けには、includeのexportと、そこに並べたコンポーネントを残す", () => {
+    const code = `
+import { render } from "crossbuck";
 import { AdminLayout, MainLayout } from "../layouts";
-include(AdminLayout, MainLayout);
+export const include = [AdminLayout, MainLayout];
 const chooseLayout = (isAdmin) => (isAdmin ? AdminLayout : MainLayout);
 export const GET = ({ request }) => render(Page, {}, { layout: chooseLayout(request.headers.has("x-admin")) });
 const Page = () => null;
 `
-
-  test("サーバー向けには、並べたコンポーネントも登録する", () => {
-    expect(toServer(code).components).toEqual(["AdminLayout", "MainLayout", "Page"])
-  })
-
-  test("ブラウザ向けには、並べたコンポーネントを残し、include()の呼び出しは取り除く", () => {
     expect(toClient(code)).toEqual({
       imports: { "../layouts": ["AdminLayout", "MainLayout"] },
-      exports: [],
+      exports: ["include"],
       declarations: ["Page"],
-      components: ["AdminLayout", "MainLayout", "Page"],
+      components: ["Page"],
       syntaxErrors: [],
     })
-  })
-
-  test("includeを別名でimportしても見つける", () => {
-    const aliased = `
-import { include as keep } from "crossbuck";
-import { AdminLayout } from "../layouts";
-keep(AdminLayout);
-`
-    expect(toServer(aliased).components).toEqual(["AdminLayout"])
-  })
-
-  test("名前以外を渡すとエラーにする", () => {
-    const withMember = `
-import { include } from "crossbuck";
-import * as layouts from "../layouts";
-include(layouts.AdminLayout);
-`
-    expect(() => toServer(withMember)).toThrow("by name")
-  })
-
-  test("トップレベル以外で呼ぶとエラーにする", () => {
-    const inHandler = `
-import { include, render } from "crossbuck";
-import { AdminLayout } from "../layouts";
-export const GET = () => { include(AdminLayout); return render(Page, {}); };
-const Page = () => null;
-`
-    expect(() => toServer(inHandler)).toThrow("top level")
   })
 })
 

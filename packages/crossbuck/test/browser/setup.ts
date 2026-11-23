@@ -8,6 +8,7 @@ import { runBuild } from "../../src/build.js";
 import { createProductionServer } from "../../src/start.js";
 
 declare module "vitest" {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- 型の拡張には interface が要る
   interface ProvidedContext {
     appUrl: string;
   }

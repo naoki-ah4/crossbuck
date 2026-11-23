@@ -55,10 +55,10 @@ afterEach(() => {
 
 const documentOf = async (path: string) => parseHtml(await (await request(path)).text());
 
-const loggedErrorMessage = (consoleError: MockInstance<typeof console.error>) => {
-  const error: unknown = consoleError.mock.calls[0]?.[0];
-  return error instanceof Error ? error.message : "";
-};
+const errorMessageIn = <E>(error: E) => (error instanceof Error ? error.message : "");
+
+const loggedErrorMessage = (consoleError: MockInstance<typeof console.error>) =>
+  errorMessageIn(consoleError.mock.calls[0]?.[0]);
 
 describe("render()の描画", () => {
   test("レイアウトで包んだHTMLを返す", async () => {

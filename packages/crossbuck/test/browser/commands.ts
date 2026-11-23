@@ -2,6 +2,7 @@ import type { Page } from "playwright";
 import type { BrowserCommand } from "vitest/node";
 
 declare module "vitest/browser" {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- 型の拡張には interface が要る
   interface BrowserCommands {
     openTab: (url: string) => Promise<void>;
     closeTab: () => Promise<void>;

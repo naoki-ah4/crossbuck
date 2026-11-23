@@ -1,4 +1,7 @@
-import { builtInErrorResponse, toError, type ErrorStatus } from "./error-page.js"
+import { Hono, type Context, type Env } from "hono"
+import { HTTPException } from "hono/http-exception"
+import type { BlankEnv } from "hono/types"
+import { builtInErrorResponse, isErrorStatus, toError, type ErrorStatus } from "./error-page.js"
 import { renderToNavigationResponse, renderToResponse } from "./html.js"
 import {
   allMethodsHandlerName,
@@ -10,14 +13,16 @@ import {
   type PageData,
 } from "./page-module.js"
 import type { ErrorResult, RenderResult } from "./render.js"
-import { createRoute, createRouter, isRouteKey } from "./routes.js"
+import { createRoute, isRouteKey, sortRoutes, toParams, toRoutePaths } from "./routes.js"
 
-export type HandlerContext = {
+export type HandlerContext<E extends Env = BlankEnv> = {
   request: Request
   params: Record<string, string>
+  /** HonoのContext */
+  c: Context<E>
 }
 
-export type ErrorHandlerContext = HandlerContext & {
+export type ErrorHandlerContext<E extends Env = BlankEnv> = HandlerContext<E> & {
   status: ErrorStatus
   /** ハンドラや描画で起きた例外。それ以外はundefined */
   cause: Error | undefined
@@ -25,9 +30,11 @@ export type ErrorHandlerContext = HandlerContext & {
 
 export type HandlerResult = RenderResult | Response | ErrorResult
 
-export type Handler = (context: HandlerContext) => HandlerResult | Promise<HandlerResult>
+export type Handler<E extends Env = BlankEnv> = (context: HandlerContext<E>) => HandlerResult | Promise<HandlerResult>
 
-export type ErrorHandler = (context: ErrorHandlerContext) => HandlerResult | Promise<HandlerResult>
+export type ErrorHandler<E extends Env = BlankEnv> = (
+  context: ErrorHandlerContext<E>,
+) => HandlerResult | Promise<HandlerResult>
 
 export type PageLoaders<M> = Record<string, () => Promise<M>>
 
@@ -38,8 +45,13 @@ export type AppOptions = {
   error?: string
 }
 
-export type App = {
-  fetch: (request: Request) => Promise<Response>
+/** どのEnvのHonoのappのnotFoundにも渡せる */
+export type NotFoundHandler = <E extends Env>(c: Context<E>) => Promise<Response>
+
+export const notFoundHandlerKey = Symbol("crossbuck.notFoundHandler")
+
+export type CrossbuckApp = Hono & {
+  readonly [notFoundHandlerKey]: NotFoundHandler
 }
 
 const findMethodHandler = <M>(page: M, method: string): Handler | undefined =>
@@ -62,8 +74,6 @@ const withHeader = (response: Response, name: string, value: string): Response =
   return copied
 }
 
-const withoutBody = (response: Response): Response => new Response(null, response)
-
 const toPageData = <M>(key: string, page: M, result: RenderResult): PageData => {
   const component = findComponentName(page, result.component)
   if (!component) {
@@ -76,15 +86,6 @@ const toPageData = <M>(key: string, page: M, result: RenderResult): PageData => 
   return { page: key, component, layout, props: result.props }
 }
 
-const isDecodablePath = (pathname: string): boolean => {
-  try {
-    decodeURI(pathname)
-    return true
-  } catch {
-    return false
-  }
-}
-
 const respond = <M>(request: Request, key: string, page: M, result: RenderResult | Response): Response | Promise<Response> => {
   if (result instanceof Response) {
     return result
@@ -95,29 +96,31 @@ const respond = <M>(request: Request, key: string, page: M, result: RenderResult
     : renderToResponse(result, pageData)
 }
 
-export const createApp = <M>(pages: PageLoaders<M>, options: AppOptions): App => {
+export const createApp = <M>(pages: PageLoaders<M>, options: AppOptions): CrossbuckApp => {
   const loaders = new Map(Object.entries(pages))
   const errorPageKey = options.error
   if (errorPageKey !== undefined && !loaders.has(errorPageKey)) {
     throw new Error(`The error page ${errorPageKey} is not included in the pages passed to createApp`)
   }
-  const routes = [...loaders]
-    .filter(([key]) => isRouteKey(key, options.root))
-    .map(([key, load]) => createRoute(key, options.root, { key, load }))
-  const findPage = createRouter(routes)
+  const routes = sortRoutes(
+    [...loaders]
+      .filter(([key]) => isRouteKey(key, options.root))
+      .map(([key, load]) => createRoute(key, options.root, { key, load })),
+  )
 
-  const renderErrorPage = async (request: Request, status: ErrorStatus, cause: Error | undefined): Promise<Response> => {
+  const renderErrorPage = async <E extends Env>(c: Context<E>, status: ErrorStatus, cause: Error | undefined): Promise<Response> => {
     const load = errorPageKey === undefined ? undefined : loaders.get(errorPageKey)
     if (errorPageKey === undefined || !load) {
       return builtInErrorResponse(status, cause)
     }
+    const request = c.req.raw
     try {
       const page = await load()
       const handler = findExportedFunction(page, "GET")
       if (!handler) {
         throw new Error(`The error page ${errorPageKey} does not export GET`)
       }
-      const context: ErrorHandlerContext = { request, params: {}, status, cause }
+      const context: ErrorHandlerContext<E> = { request, params: {}, c, status, cause }
       const result: HandlerResult = await handler(context)
       if (isErrorResult(result)) {
         return builtInErrorResponse(status, cause)
@@ -131,42 +134,44 @@ export const createApp = <M>(pages: PageLoaders<M>, options: AppOptions): App =>
     }
   }
 
-  const handle = async (request: Request): Promise<Response> => {
-    const { pathname } = new URL(request.url)
-    if (!isDecodablePath(pathname)) {
-      return renderErrorPage(request, 400, undefined)
-    }
-    const match = findPage(pathname)
-    if (!match) {
-      return renderErrorPage(request, 404, undefined)
-    }
-    const page = await match.value.load()
-    const handler = findHandler(page, request.method)
-    if (!handler) {
-      return request.method === "OPTIONS"
-        ? new Response(null, { status: 204, headers: { Allow: allowedMethods(page) } })
-        : withHeader(await renderErrorPage(request, 405, undefined), "Allow", allowedMethods(page))
-    }
-    const result = await handler({ request, params: match.params })
-    if (isErrorResult(result)) {
-      return renderErrorPage(request, result.status, undefined)
-    }
-    return await respond(request, match.value.key, page, result)
-  }
+  const app = new Hono()
 
-  const respondTo = async (request: Request): Promise<Response> => {
-    try {
-      return await handle(request)
-    } catch (thrown) {
-      console.error(thrown)
-      return renderErrorPage(request, 500, toError(thrown))
+  for (const route of routes) {
+    const handlePage = async (c: Context): Promise<Response> => {
+      const request = c.req.raw
+      const page = await route.value.load()
+      const handler = findHandler(page, request.method)
+      if (!handler) {
+        return request.method === "OPTIONS"
+          ? new Response(null, { status: 204, headers: { Allow: allowedMethods(page) } })
+          : withHeader(await renderErrorPage(c, 405, undefined), "Allow", allowedMethods(page))
+      }
+      const params = toParams(route, c.req.param(), c.req.path)
+      const result = await handler({ request, params, c })
+      if (isErrorResult(result)) {
+        return renderErrorPage(c, result.status, undefined)
+      }
+      return await respond(request, route.value.key, page, result)
+    }
+    for (const path of toRoutePaths(route)) {
+      app.all(path, handlePage)
     }
   }
 
-  const fetch = async (request: Request): Promise<Response> => {
-    const response = await respondTo(request)
-    return request.method === "HEAD" ? withoutBody(response) : response
-  }
-
-  return { fetch }
+  const handleNotFound: NotFoundHandler = (c) => renderErrorPage(c, 404, undefined)
+  app.notFound(handleNotFound)
+  app.onError((thrown, c) => {
+    if (thrown instanceof HTTPException) {
+      return thrown.res || !isErrorStatus(thrown.status)
+        ? thrown.getResponse()
+        : renderErrorPage(c, thrown.status, undefined)
+    }
+    console.error(thrown)
+    return renderErrorPage(c, 500, thrown)
+  })
+  return Object.assign(app, { [notFoundHandlerKey]: handleNotFound })
 }
+
+/** createAppで作ったappのエラー画面を404で表示する。Honoのappに載せたとき、親の `notFound` に渡す */
+export const crossbuckNotFoundHandler = (app: CrossbuckApp): NotFoundHandler =>
+  app[notFoundHandlerKey]

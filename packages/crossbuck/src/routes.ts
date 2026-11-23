@@ -9,11 +9,6 @@ export type Route<T> = {
   readonly value: T
 }
 
-export type RouteMatch<T> = {
-  readonly value: T
-  readonly params: Record<string, string>
-}
-
 const dynamicSegmentPattern = /^\[(.+)\]$/
 
 const catchAllSegmentPattern = /^\[\.\.\.(.+)\]$/
@@ -40,16 +35,19 @@ const toSegment = (segment: string): Segment => {
   return name ? { kind: "dynamic", name } : { kind: "static", value: segment }
 }
 
-const splitPathname = (pathname: string): string[] => pathname.replace(/^\//, "").replace(/\/$/, "").split("/")
+const splitPathname = (pathname: string): string[] => pathname.replace(/^\//, "").split("/")
 
-const toRequestSegments = (pathname: string): string[] =>
-  pathname === "/" ? [] : splitPathname(pathname).map((segment) => decodeURIComponent(segment))
+const isSpecialInHono = (segment: Segment): boolean =>
+  segment.kind === "static" && (segment.value.includes("*") || segment.value.startsWith(":"))
 
 export const createRoute = <T>(pageKey: string, root: string, value: T): Route<T> => {
   const pathname = pageKeyToPathname(pageKey, root)
   const segments = pathname === "/" ? [] : splitPathname(pathname).map(toSegment)
   if (segments.slice(0, -1).some((segment) => segment.kind === "catchAll")) {
     throw new Error(`A catch-all segment must be the last segment: ${pageKey}`)
+  }
+  if (segments.some(isSpecialInHono)) {
+    throw new Error(`A page path cannot contain "*" or a segment starting with ":": ${pageKey}`)
   }
   return { pageKey, segments, value }
 }
@@ -85,45 +83,33 @@ const assertNoConflicts = <T>(routes: readonly Route<T>[]): void => {
   }
 }
 
-const endsWithCatchAll = <T>(route: Route<T>): boolean => route.segments.at(-1)?.kind === "catchAll"
+const toRoutePath = <T>(route: Route<T>): string =>
+  `/${route.segments
+    .map((segment, index) =>
+      segment.kind === "static" ? segment.value : segment.kind === "dynamic" ? `:p${index}` : `:p${index}{.+}`,
+    )
+    .join("/")}`
 
-const matchesLength = <T>(route: Route<T>, requestSegments: readonly string[]): boolean =>
-  endsWithCatchAll(route)
-    ? requestSegments.length >= route.segments.length
-    : requestSegments.length === route.segments.length
-
-const matchRoute = <T>(route: Route<T>, requestSegments: readonly string[]): RouteMatch<T> | undefined => {
-  if (!matchesLength(route, requestSegments)) {
-    return undefined
-  }
-  const params: Record<string, string> = {}
-  for (const [index, segment] of route.segments.entries()) {
-    const requestSegment = requestSegments[index] ?? ""
-    if (segment.kind === "catchAll") {
-      params[segment.name] = requestSegments.slice(index).join("/")
-    } else if (segment.kind === "dynamic") {
-      if (requestSegment === "") {
-        return undefined
-      }
-      params[segment.name] = requestSegment
-    } else if (segment.value !== requestSegment) {
-      return undefined
-    }
-  }
-  return { value: route.value, params }
+/** Honoに登録するパス。末尾の/を無視するため、/を付けたパスも返す */
+export const toRoutePaths = <T>(route: Route<T>): string[] => {
+  const path = toRoutePath(route)
+  return route.segments.length === 0 || route.segments.at(-1)?.kind === "catchAll" ? [path] : [path, `${path}/`]
 }
 
-export const createRouter = <T>(routes: readonly Route<T>[]) => {
-  assertNoConflicts(routes)
-  const routesInPriorityOrder = routes.toSorted(compareRoutes)
-  return (pathname: string): RouteMatch<T> | undefined => {
-    const requestSegments = toRequestSegments(pathname)
-    for (const route of routesInPriorityOrder) {
-      const match = matchRoute(route, requestSegments)
-      if (match) {
-        return match
+/** Honoのparamsを、ページのパラメーター名に戻す */
+export const toParams = <T>(route: Route<T>, routeParams: Record<string, string>, path: string): Record<string, string> =>
+  Object.fromEntries(
+    route.segments.flatMap((segment, index) => {
+      const value = routeParams[`p${index}`] ?? ""
+      if (segment.kind === "static") {
+        return []
       }
-    }
-    return undefined
-  }
+      return [[segment.name, segment.kind === "catchAll" && path.endsWith("/") ? value.slice(0, -1) : value]]
+    }),
+  )
+
+/** ページの重なりを検査し、優先順位(静的 > [id] > [...slug])の順に並べる */
+export const sortRoutes = <T>(routes: readonly Route<T>[]): Route<T>[] => {
+  assertNoConflicts(routes)
+  return routes.toSorted(compareRoutes)
 }

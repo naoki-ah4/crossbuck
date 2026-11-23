@@ -74,7 +74,7 @@ const UserPage = ({ user, errors }) => {
 
 ページファイルから、HTTPメソッドと同じ名前の関数をexportします(`GET`、`QUERY`、`POST`、`PUT`、`PATCH`、`DELETE`)。どのメソッドでも受けたいときは `ALL` をexportします。メソッドと同じ名前のハンドラがあればそちらが、なければ `ALL` が受けます。
 
-引数は `{ request, params }` です。`request` は届いたままのWeb標準の `Request` で、`params` にはURLのセグメントをデコードした文字列が入ります。`[...slug]` の値は、デコードしたセグメントを `/` でつないだ文字列です。
+引数は `{ request, params, c }` です。`request` は届いたままのWeb標準の `Request` で、`params` にはURLのセグメントをデコードした文字列が入ります。`[...slug]` の値は、デコードしたセグメントを `/` でつないだ文字列です。`c` はHonoのContextです。
 
 返せるのは次の2つだけです。
 
@@ -141,7 +141,7 @@ export const GET = ({ status, cause }) => {
 }
 ```
 
-エラー画面は、ページと同じように `GET` をexportします。引数には `status` が加わり、ハンドラで例外が起きたときは `cause` も渡されます。`cause` は本番でも渡されるので、スタックトレースのように見せてはいけない情報は、例のように自分で出し分けます。どのページにも一致しない(404)、ハンドラが `error(status)` を返した(そのステータス)、メソッドのハンドラがない(405)、URLが不正(400)、例外が起きた(500)のいずれでも、このハンドラが呼ばれます。
+エラー画面は、ページと同じように `GET` をexportします。引数には `status` が加わり、ハンドラで例外が起きたときは `cause` も渡されます。`cause` は本番でも渡されるので、スタックトレースのように見せてはいけない情報は、例のように自分で出し分けます。どのページにも一致しない(404)、ハンドラが `error(status)` を返した(そのステータス)、メソッドのハンドラがない(405)、例外が起きた(500)のいずれでも、このハンドラが呼ばれます。
 
 `error` を指定しなければ、Crossbuckが用意した簡単なエラー画面を表示します。devでは、500のときにスタックトレースも表示します。
 
@@ -170,9 +170,7 @@ export const pages = import.meta.glob("/pages/**/*.tsx")
 import { createApp } from "crossbuck"
 import { pages, root } from "./pages"
 
-const app = createApp(pages, { root })
-
-export default { fetch: app.fetch }
+export default createApp(pages, { root })
 ```
 
 ```ts
@@ -185,13 +183,18 @@ hydrate(pages, { root })
 
 `pages.ts` の `import.meta.glob` が、ページとエラー画面の一覧です。`root` は、パスを持つページを置くディレクトリです。`crossbuck()` はこのパターンに一致するファイルだけを変換し、ブラウザ向けのコードからハンドラとそこからしか使われないコードを取り除きます。パターンと `root` はこのファイルにだけ書き、`server.ts` と `client.ts` は同じものをimportします。
 
-`server.ts` は、`fetch` を持つオブジェクトをdefault exportします。Bun、Deno、Cloudflare Workersがそのまま動かせる形です。ミドルウェア、静的ファイルの配信、実行環境ごとの設定は、`app.fetch` を包んでここに書きます。
+`server.ts` は、`createApp` が返すHonoのappをdefault exportします。Bun、Deno、Cloudflare Workersがそのまま動かせる形です。ミドルウェアやほかのルートと組み合わせるときは、Honoのappに載せます。
 
 ```ts
 // server.ts(ミドルウェアを使う例)
-export default {
-  fetch: (request: Request) => requireLogin(request, app.fetch),
-}
+const crossbuck = createApp(pages, { root })
+
+const app = new Hono()
+app.use(requireLogin)
+app.route("/", crossbuck)
+app.notFound(crossbuckNotFoundHandler(crossbuck))
+
+export default app
 ```
 
 `client.ts` は、ブラウザで最初に読み込まれるファイルです。グローバルなCSSの読み込みや、ブラウザだけで行う初期化もここに書きます。

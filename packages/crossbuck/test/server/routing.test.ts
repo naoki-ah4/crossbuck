@@ -119,6 +119,7 @@ describe("paramsのデコード", () => {
     ["+は空白にしない", "/users/a+b", "a+b"],
     ["ドット", "/users/john.doe", "john.doe"],
     ["エンコードした%", "/users/100%25", "100%"],
+    ["壊れたエンコードはデコードしない", "/users/%E0", "%E0"],
   ])("%s: %s", async (_, path, id) => {
     expect(await routeOf(path)).toEqual({ name: "users/[id]", params: { id } })
   })
@@ -165,6 +166,13 @@ describe("[...slug]", () => {
     expect((await requestDocs("/docs")).status).toBe(404)
   })
 
+  test.each([
+    ["/docs/a/b/c/", "a/b/c"],
+    ["/docs/a/b/", "a/b"],
+  ])("末尾のスラッシュは値に含めない: %s", async (path, slug) => {
+    expect(await docsRouteOf(path)).toEqual({ name: "docs/[...slug]", params: { slug } })
+  })
+
   test("セグメントごとにデコードしてから/でつなぐ", async () => {
     expect((await docsRouteOf("/docs/a%2Fb/%E5%A4%AA%E9%83%8E")).params).toEqual({ slug: "a/b/太郎" })
   })
@@ -179,6 +187,12 @@ describe("[...slug]", () => {
     const message = await errorMessageOf(() => createTestApp(echoPages(keys)))
     expect(message).toContain(keys[0])
     expect(message).toContain(keys[1])
+  })
+})
+
+describe("Honoが特別に扱う記号", () => {
+  test.each(["/pages/files/*.tsx", "/pages/:id.tsx"])("%s はcreateAppでエラーにする", async (key) => {
+    expect(await errorMessageOf(() => createTestApp(echoPages([key])))).toContain(key)
   })
 })
 

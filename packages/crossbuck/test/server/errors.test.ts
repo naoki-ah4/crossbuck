@@ -1,4 +1,5 @@
 import { createElement } from "react"
+import { HTTPException } from "hono/http-exception"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { error, json, render, type ErrorHandlerContext, type HandlerContext } from "crossbuck"
 import { createTestApp, page } from "../helpers/app.js"
@@ -23,6 +24,16 @@ const userPages = {
     },
   }),
   "/pages/get-only.tsx": page({ GET: () => json({ ok: true }) }),
+  "/pages/http-exception.tsx": page({
+    GET: () => {
+      throw new HTTPException(401)
+    },
+  }),
+  "/pages/http-exception-response.tsx": page({
+    GET: () => {
+      throw new HTTPException(401, { res: new Response("custom", { status: 401 }) })
+    },
+  }),
 }
 
 const errorPage = page({
@@ -45,13 +56,19 @@ describe("エラー画面", () => {
   test.each([
     ["どのページにも一致しない", "/nope", {}, 404],
     ["メソッドのハンドラがない", "/get-only", { method: "POST" }, 405],
-    ["URLが不正", "/users/%E0", {}, 400],
     ["ハンドラがerror(404)を返した", "/users/missing", {}, 404],
     ["ハンドラがerror(403)を返した", "/forbidden", {}, 403],
+    ["ハンドラがHTTPExceptionを投げた", "/http-exception", {}, 401],
   ])("%sときは、そのステータスでエラー画面を表示する", async (_, path, init, status) => {
     const response = await request(path, init)
     expect(response.status).toBe(status)
     expect(await headingOf(response)).toBe(`error ${status}: none`)
+  })
+
+  test("HTTPExceptionにResponseを持たせたときは、そのResponseを返す", async () => {
+    const response = await request("/http-exception-response")
+    expect(response.status).toBe(401)
+    expect(await response.text()).toBe("custom")
   })
 
   test("ハンドラで例外が起きたときは、500とそのエラーをエラー画面に渡し、ログにも出す", async () => {
@@ -129,7 +146,6 @@ describe("errorを指定しないとき", () => {
   test.each([
     ["/nope", {}, 404, "404 Not Found"],
     ["/get-only", { method: "POST" }, 405, "405 Method Not Allowed"],
-    ["/users/%E0", {}, 400, "400 Bad Request"],
     ["/users/missing", {}, 404, "404 Not Found"],
     ["/forbidden", {}, 403, "403 Forbidden"],
     ["/teapot", {}, 418, "418"],

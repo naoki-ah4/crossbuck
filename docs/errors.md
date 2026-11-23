@@ -41,7 +41,7 @@ export const GET = ({ status }: ErrorHandlerContext) => render(ErrorPage, { stat
 const ErrorPage = ({ status }: { status: number }) => <h1>{status === 404 ? "ページが見つかりません" : "エラーが起きました"}</h1>
 ```
 
-`GET` は、ページの `{ request, params }` に加えて、次のものを受け取ります。`params` は空です。
+`GET` は、ページの `{ request, params, c }` に加えて、次のものを受け取ります。`params` は空です。
 
 - `status`: エラーのステータス
 - `cause`: ハンドラや描画で例外が起きたとき(500)のエラー。devでも本番でも渡します。それ以外は `undefined`
@@ -54,9 +54,11 @@ const ErrorPage = ({ status }: { status: number }) => <h1>{status === 404 ? "ペ
 |---|---|
 | パスがどのページにも一致しない | 404 |
 | ハンドラが `error(status)` を返した | 指定したステータス |
+| ハンドラが `HTTPException` を投げた | `HTTPException` のステータス |
 | そのメソッドのハンドラも `ALL` もない | 405 |
-| パスのパーセントエンコードが壊れている | 400 |
 | ハンドラや描画で例外が起きた | 500 |
+
+Honoのappに載せたときは、どのページにも一致しない404を親のappの `notFound` が決めます。[hono.md](./hono.md)
 
 ## error()
 

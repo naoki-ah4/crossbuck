@@ -144,10 +144,6 @@ describe("Crossbuckが返すエラー", () => {
     expect((await request("/post-only")).headers.get("Allow")).toBe("POST, OPTIONS")
   })
 
-  test("パーセントエンコードが壊れたURLは400", async () => {
-    expect((await request("/status/%E0")).status).toBe(400)
-  })
-
   test("ハンドラが例外を投げたら500を返し、エラーをログに出す", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined)
     const response = await request("/throws")

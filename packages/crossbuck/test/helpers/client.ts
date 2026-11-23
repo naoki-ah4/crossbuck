@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, vi } from "vitest"
 import { hydrate } from "crossbuck/client"
-import { createApp, type AppOptions, type PageLoaders } from "crossbuck"
+import { Hono } from "hono"
+import { createApp, crossbuckNotFoundHandler, type AppOptions, type PageLoaders } from "crossbuck"
 
 type RegisteredListener = {
   type: string
@@ -14,10 +15,26 @@ const isRedirect = (response: Response): boolean =>
 
 const toUrl = (input: string | URL | Request): string => (input instanceof Request ? input.url : String(input))
 
-/** pagesから作ったapp.fetchをサーバーの代わりにし、ブラウザと同じようにリダイレクトをたどるfetchを各テストに用意する */
-export const createClientTest = (pages: PageLoaders<object>, options: Partial<AppOptions> = {}) => {
+export type ClientTestOptions = Partial<AppOptions> & {
+  /** 指定すると、createAppで作ったappをHonoのappのこのパスに載せる */
+  basePath?: string
+}
+
+const createServerApp = (pages: PageLoaders<object>, { basePath, ...options }: ClientTestOptions & AppOptions) => {
+  const app = createApp(pages, options)
+  if (basePath === undefined) {
+    return app
+  }
+  const parent = new Hono()
+  parent.route(basePath, app)
+  parent.notFound(crossbuckNotFoundHandler(app))
+  return parent
+}
+
+/** pagesから作ったappのfetchをサーバーの代わりにし、ブラウザと同じようにリダイレクトをたどるfetchを各テストに用意する */
+export const createClientTest = (pages: PageLoaders<object>, options: ClientTestOptions = {}) => {
   const root = options.root ?? "/pages"
-  const app = createApp(pages, { ...options, root })
+  const app = createServerApp(pages, { ...options, root })
   const state: { requests: Request[]; listeners: RegisteredListener[] } = { requests: [], listeners: [] }
 
   const send = async (request: Request, redirectCount: number): Promise<Response> => {
@@ -66,7 +83,7 @@ export const createClientTest = (pages: PageLoaders<object>, options: Partial<Ap
 
   const open = async (path: string, clientPages: PageLoaders<object> = pages): Promise<void> => {
     await loadServerHtml(path)
-    await hydrate(clientPages, { root })
+    await hydrate(clientPages, { root, basePath: options.basePath })
   }
 
   const navigationRequests = () =>

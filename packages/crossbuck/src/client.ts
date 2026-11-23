@@ -1,6 +1,7 @@
 import { createElement, useEffect, useSyncExternalStore, type ComponentProps, type ComponentType, type MouseEvent } from "react"
 import { flushSync } from "react-dom"
 import { hydrateRoot } from "react-dom/client"
+import { TrieRouter } from "hono/router/trie-router"
 import type { PageLoaders } from "./app.js"
 import {
   findComponent,
@@ -10,7 +11,7 @@ import {
   rootElementId,
   type PageData,
 } from "./page-module.js"
-import { createRoute, createRouter, isRouteKey } from "./routes.js"
+import { createRoute, isRouteKey, sortRoutes, toRoutePaths } from "./routes.js"
 
 type View = {
   pageData: PageData
@@ -243,16 +244,40 @@ const HydrationRoot = ({ onHydrated }: { onHydrated: () => void }) => {
 export type HydrateOptions = {
   /** パスを持つページを置くディレクトリ。createAppのrootと同じものを渡す */
   root: string
+  /** createAppで作ったappを載せたパス。app.route()に渡すものと同じものを渡す */
+  basePath?: string
+}
+
+const withBasePath = (basePath: string, path: string): string => {
+  const base = basePath.replace(/\/$/, "")
+  return path === "/" ? base || "/" : `${base}${path}`
+}
+
+/** Honoと同じく、%25をデコードせずにパスをデコードする */
+const decodePathname = (pathname: string): string => {
+  try {
+    return decodeURI(pathname.replaceAll("%25", "%2525"))
+  } catch {
+    return pathname
+  }
+}
+
+const createPageMatcher = (keys: readonly string[], root: string, basePath: string) => {
+  const router = new TrieRouter<string>()
+  const routes = sortRoutes(keys.filter((key) => isRouteKey(key, root)).map((key) => createRoute(key, root, key)))
+  for (const route of routes) {
+    for (const path of toRoutePaths(route)) {
+      router.add("ALL", withBasePath(basePath, path), route.value)
+    }
+  }
+  return (pathname: string): boolean => router.match("GET", decodePathname(pathname))[0].length > 0
 }
 
 /** ページをハイドレートし、最初の描画が確定したら解決する */
-export const hydrate = async <M>(pages: PageLoaders<M>, { root }: HydrateOptions): Promise<void> => {
+export const hydrate = async <M>(pages: PageLoaders<M>, { root, basePath = "" }: HydrateOptions): Promise<void> => {
   const pageLoaders = new Map(Object.entries(pages))
-  const findPage = createRouter(
-    [...pageLoaders.keys()].filter((key) => isRouteKey(key, root)).map((key) => createRoute(key, root, key)),
-  )
   runtime.loadView = (pageData, url) => loadViewFrom(pageLoaders, pageData, url)
-  runtime.hasPage = (pathname) => findPage(pathname) !== undefined
+  runtime.hasPage = createPageMatcher([...pageLoaders.keys()], root, basePath)
   const rootElement = document.getElementById(rootElementId)
   if (!rootElement) {
     throw new Error(`#${rootElementId} was not found`)

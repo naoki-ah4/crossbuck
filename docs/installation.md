@@ -63,12 +63,10 @@ export const pages = import.meta.glob("/pages/**/*.tsx")
 import { createApp } from "crossbuck"
 import { pages, root } from "./pages"
 
-const app = createApp(pages, { root })
-
-export default { fetch: app.fetch }
+export default createApp(pages, { root })
 ```
 
-`fetch` を持つオブジェクトをdefault exportします。ミドルウェアや静的ファイルの配信は、`app.fetch` を包んでここに書きます。
+`createApp` はHonoのappを返します。ミドルウェアやほかのルートと組み合わせるときは、[hono.md](./hono.md) を読んでください。
 
 ### 5. ブラウザのエントリーポイントを書く
 

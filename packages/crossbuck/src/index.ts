@@ -1,14 +1,15 @@
 export { render, include, redirect, json, error } from "./render.js"
 export type { ErrorResult, Layout, RenderOptions, RenderResult, RedirectStatus } from "./render.js"
-export { createApp } from "./app.js"
+export { createApp, crossbuckNotFoundHandler } from "./app.js"
 export type {
-  App,
   AppOptions,
+  CrossbuckApp,
   ErrorHandler,
   ErrorHandlerContext,
   Handler,
   HandlerContext,
   HandlerResult,
+  NotFoundHandler,
   PageLoaders,
 } from "./app.js"
 export type { ErrorStatus } from "./error-page.js"

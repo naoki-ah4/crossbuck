@@ -1,15 +1,17 @@
+import type { Env } from "hono"
+import type { BlankEnv } from "hono/types"
 import { createApp, type AppOptions, type ErrorHandler, type Handler, type HttpMethod, type PageLoaders } from "crossbuck"
 import { componentsExportName } from "../../src/page-module.js"
 
-export type TestPage = Partial<Record<Exclude<HttpMethod, "GET"> | "ALL", Handler>> & {
+export type TestPage<E extends Env = BlankEnv> = Partial<Record<Exclude<HttpMethod, "GET"> | "ALL", Handler<E>>> & {
   /** ページのGETか、エラー画面のGET */
-  GET?: Handler | ErrorHandler
+  GET?: Handler<E> | ErrorHandler<E>
   /** render()に渡すコンポーネントとレイアウト。本来はViteのプラグインがページに登録する */
   components?: Record<string, object>
 }
 
 export const page =
-  ({ components, ...handlers }: TestPage) =>
+  <E extends Env = BlankEnv>({ components, ...handlers }: TestPage<E>) =>
   async (): Promise<object> =>
     components ? { ...handlers, [componentsExportName]: components } : handlers
 

@@ -32,10 +32,23 @@ export const POST = async ({ request, params }) => {
 
 ## 受け取るもの
 
-ハンドラは `{ request, params }` を受け取ります。
+ハンドラは `{ request, params, c }` を受け取ります。
 
 - `request`: Web標準の `Request` です。届いたまま渡され、URLはデコードされません。
-- `params`: パスの動的なセグメントの値です。値はデコード済みの文字列です。
+- `params`: パスの動的なセグメントの値です。値はデコード済みの文字列です。パーセントエンコードが壊れている部分は、デコードせずにそのまま入ります。
+- `c`: HonoのContextです。[hono.md](./hono.md)
+
+### 型
+
+`Handler` 型で、ハンドラに型を付けられます。`c` の型は、HonoのEnvを渡して付けます。
+
+```ts
+import type { Handler } from "crossbuck"
+
+type AppEnv = { Variables: { user: User } }
+
+export const GET: Handler<AppEnv> = ({ c }) => render(UserPage, { user: c.var.user })
+```
 
 ## 返せるもの
 
@@ -52,7 +65,7 @@ export const POST = async ({ request, params }) => {
 
 `Response` を返せるので、ページとAPIに区別はありません。
 
-ハンドラで例外が起きると、そのエラーをログに出し、エラー画面を500で表示します。
+ハンドラで例外が起きると、そのエラーをログに出し、エラー画面を500で表示します。Honoの `HTTPException` を投げたときは、エラー画面をそのステータスで表示します。`HTTPException` に `res` を渡したときは、その `Response` を返します。
 
 ## ブラウザ向けのコード
 

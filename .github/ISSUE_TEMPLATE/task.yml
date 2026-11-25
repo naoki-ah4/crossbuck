@@ -1,0 +1,26 @@
+name: タスク
+description: 実装してほしいこと
+body:
+  - type: textarea
+    id: background
+    attributes:
+      label: 背景
+      description: なぜこれが要るのか
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 受け入れ条件
+      description: 1行に1つ。テストで確かめられる形で書く
+      placeholder: |
+        - [ ] 
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: やらないこと
+      description: 手を出してほしくないこと。なければ「なし」
+    validations:
+      required: true

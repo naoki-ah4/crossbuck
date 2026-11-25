@@ -1,0 +1,7 @@
+name: 相談
+description: まだ固まっていない考え。コメントで詰める
+body:
+  - type: textarea
+    id: content
+    attributes:
+      label: 内容

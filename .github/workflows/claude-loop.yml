@@ -1,0 +1,249 @@
+# 1回の実行で「実装 → チェック → レビュー」を1周する。FIX なら自分自身を次の周で起動する
+name: Claude Loop
+
+on:
+  issues:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue 番号
+        required: true
+      round:
+        description: 何周目か
+        required: true
+
+env:
+  MAX_ROUNDS: 3
+  ISSUE: ${{ github.event.issue.number || inputs.issue }}
+  ROUND: ${{ inputs.round || 1 }}
+  BRANCH: claude/issue-${{ github.event.issue.number || inputs.issue }}
+
+concurrency:
+  group: claude-loop-${{ github.event.issue.number || inputs.issue }}
+  cancel-in-progress: false
+
+jobs:
+  round:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'claude-implement'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      actions: write
+      id-token: write
+    steps:
+      - name: 仕様を取り出す
+        id: spec
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const trustedAssociations = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+            const requiredHeadingsByKind = {
+              task: ["受け入れ条件", "やらないこと"],
+              bug: ["再現手順", "期待する動作"],
+            };
+            const removeHtmlComments = (text) => (text ?? "").replace(/<!--[\s\S]*?-->/g, "").trim();
+            const hasHeading = (text, heading) => new RegExp(`^#{1,6}\\s*${heading}\\s*$`, "m").test(text);
+            const kindOf = (text) =>
+              Object.keys(requiredHeadingsByKind).find((kind) =>
+                requiredHeadingsByKind[kind].every((heading) => hasHeading(text, heading)),
+              );
+
+            const { owner, repo } = context.repo;
+            const issue_number = Number(process.env.ISSUE);
+            const { data: issue } = await github.rest.issues.get({ owner, repo, issue_number });
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number,
+              per_page: 100,
+            });
+
+            const spec = [issue, ...comments]
+              .filter((post) => trustedAssociations.has(post.author_association))
+              .map((post) => removeHtmlComments(post.body))
+              .reverse()
+              .find(kindOf);
+
+            if (spec === undefined) {
+              const templates = `https://github.com/${owner}/${repo}/tree/${context.payload.repository.default_branch}/.github/spec-templates`;
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number,
+                body: `仕様が見つからないので止めました。[テンプレート](${templates}) の形でコメントしてから、もう一度ラベルを付けてください。`,
+              });
+              core.setFailed("仕様が見つかりません");
+              return;
+            }
+            core.setOutput("kind", kindOf(spec));
+            core.setOutput("body", spec);
+
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.ROUND == '1' && github.event.repository.default_branch || env.BRANCH }}
+          fetch-depth: 0
+
+      - name: 1周目なら作業ブランチを作る
+        if: env.ROUND == '1'
+        run: git switch -c "$BRANCH"
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        env:
+          HUSKY: 0
+
+      - name: 前の周のレビューを集める
+        id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+          if [ -z "$pr" ]; then exit 0; fi
+          review_id=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr/reviews" \
+            --jq '[.[] | select(.user.login == "github-actions[bot]")] | last | .id // empty')
+          if [ -z "$review_id" ]; then exit 0; fi
+          {
+            echo 'review<<__REVIEW__'
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$pr/reviews/$review_id" --jq '.body'
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$pr/reviews/$review_id/comments" \
+              --jq '.[] | "- \(.path):\(.line // .original_line) \(.body)"'
+            echo '__REVIEW__'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: コーディング担当
+        id: coder
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            REPO: ${{ github.repository }}
+            ISSUE: ${{ env.ISSUE }}
+            ROUND: ${{ env.ROUND }}
+
+            .github/prompts/coder.md の手順に従って作業してください。
+
+            仕様 (${{ steps.spec.outputs.kind }}):
+            ${{ steps.spec.outputs.body }}
+
+            前の周のレビュー:
+            ${{ steps.previous.outputs.review || '(なし。1周目です)' }}
+          claude_args: |
+            --max-turns 80
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(pnpm:*),Bash(git status:*),Bash(git diff:*),Bash(gh pr view:*)"
+            --json-schema '{"type":"object","properties":{"status":{"enum":["implemented","blocked"]},"summary":{"type":"string"},"pr_title":{"type":"string"},"pr_body":{"type":"string"},"question":{"type":"string"}},"required":["status","summary","pr_title","pr_body"]}'
+
+      - name: 仕様で止まったら Issue に質問して終わる
+        if: fromJSON(steps.coder.outputs.structured_output).status == 'blocked'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTPUT: ${{ steps.coder.outputs.structured_output }}
+        run: |
+          echo "$OUTPUT" | jq -r '"## 実装を止めました\n\n" + (.question // .summary)' \
+            | gh issue comment "$ISSUE" --body-file -
+          exit 1
+
+      - name: チェック
+        id: checks
+        run: |
+          : > "$RUNNER_TEMP/checks.md"
+          for script in build typecheck lint format:check test; do
+            if pnpm run "$script" > "$RUNNER_TEMP/$script.log" 2>&1; then
+              echo "- $script: 成功" >> "$RUNNER_TEMP/checks.md"
+            else
+              echo "- $script: 失敗" >> "$RUNNER_TEMP/checks.md"
+              tail -n 40 "$RUNNER_TEMP/$script.log" | sed 's/^/    /' >> "$RUNNER_TEMP/checks.md"
+            fi
+          done
+          {
+            echo 'result<<__CHECKS__'
+            cat "$RUNNER_TEMP/checks.md"
+            echo '__CHECKS__'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: コミットして push し、PR がなければ draft で作る
+        id: pr
+        env:
+          GH_TOKEN: ${{ steps.coder.outputs.github_token }}
+          OUTPUT: ${{ steps.coder.outputs.structured_output }}
+          EXISTING_PR: ${{ steps.previous.outputs.pr }}
+          HUSKY: 0
+        run: |
+          git config user.name "claude[bot]"
+          git config user.email "claude[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "$(echo "$OUTPUT" | jq -r '.summary') (round $ROUND)" || echo "変更なし"
+          git remote set-url origin "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
+          git push origin "$BRANCH"
+          echo "$OUTPUT" | jq -r '.pr_body' > "$RUNNER_TEMP/body.md"
+          if [ -n "$EXISTING_PR" ]; then
+            gh pr edit "$EXISTING_PR" --title "$(echo "$OUTPUT" | jq -r '.pr_title')" --body-file "$RUNNER_TEMP/body.md"
+            echo "number=$EXISTING_PR" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh pr create --draft --head "$BRANCH" --title "$(echo "$OUTPUT" | jq -r '.pr_title')" \
+            --body-file "$RUNNER_TEMP/body.md"
+          echo "number=$(gh pr view "$BRANCH" --json number --jq .number)" >> "$GITHUB_OUTPUT"
+
+      - name: レビュー担当
+        id: reviewer
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR: ${{ steps.pr.outputs.number }}
+            ISSUE: ${{ env.ISSUE }}
+            ROUND: ${{ env.ROUND }} / ${{ env.MAX_ROUNDS }}
+
+            .github/prompts/reviewer.md の手順に従ってレビューしてください。
+
+            仕様 (${{ steps.spec.outputs.kind }}):
+            ${{ steps.spec.outputs.body }}
+
+            チェックの結果:
+            ${{ steps.checks.outputs.result }}
+          claude_args: |
+            --model claude-sonnet-5-5
+            --max-turns 30
+            --allowedTools "Read,Glob,Grep,Bash(gh pr view:*),Bash(gh pr diff:*)"
+            --json-schema '{"type":"object","properties":{"verdict":{"enum":["PASS","FIX","SPEC"]},"body":{"type":"string"},"comments":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"line":{"type":"integer"},"body":{"type":"string"}},"required":["path","line","body"]}}},"required":["verdict","body","comments"]}'
+
+      - name: レビューを PR に投稿する
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTPUT: ${{ steps.reviewer.outputs.structured_output }}
+          PR: ${{ steps.pr.outputs.number }}
+        run: |
+          echo "$OUTPUT" | jq --arg round "$ROUND/$MAX_ROUNDS" '{
+            event: "COMMENT",
+            body: "## 一次レビュー (\($round)): \(.verdict)\n\n\(.body)",
+            comments: [.comments[] | {path, line, side: "RIGHT", body}]
+          }' > "$RUNNER_TEMP/review.json"
+          if ! gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" --input "$RUNNER_TEMP/review.json"; then
+            # 差分にない行を指すとインラインコメントは 422 になるので、本文にまとめて投稿し直す
+            jq '.body += "\n\n### 行への指摘\n" + ([.comments[] | "- \(.path):\(.line) \(.body)"] | join("\n")) | .comments = []' \
+              "$RUNNER_TEMP/review.json" | gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" --input -
+          fi
+
+      - name: 次へ進む
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERDICT: ${{ fromJSON(steps.reviewer.outputs.structured_output).verdict }}
+          PR: ${{ steps.pr.outputs.number }}
+        run: |
+          if [ "$VERDICT" = "FIX" ] && [ "$ROUND" -lt "$MAX_ROUNDS" ]; then
+            gh workflow run claude-loop.yml -f issue="$ISSUE" -f round="$((ROUND + 1))"
+          elif [ "$VERDICT" = "PASS" ]; then
+            gh pr ready "$PR"
+          else
+            gh pr comment "$PR" --body "一次レビューを終えました（判定: $VERDICT、$ROUND 周）。人間の判断を待っています。"
+          fi

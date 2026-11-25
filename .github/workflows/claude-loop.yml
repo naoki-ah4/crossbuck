@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
-      contents: read
+      contents: write
       pull-requests: write
       issues: write
       actions: write
@@ -227,7 +227,7 @@ jobs:
             --json-schema '{"type":"object","properties":{"status":{"enum":["implemented","blocked"]},"summary":{"type":"string"},"pr_title":{"type":"string"},"pr_body":{"type":"string"},"question":{"type":"string"}},"required":["status","summary","pr_title","pr_body"]}'
 
       - name: 仕様で止まったら Issue に質問して終わる
-        if: fromJSON(steps.coder.outputs.structured_output).status == 'blocked'
+        if: fromJSON(steps.coder.outputs.structured_output || '{}').status == 'blocked'
         env:
           GH_TOKEN: ${{ github.token }}
           OUTPUT: ${{ steps.coder.outputs.structured_output }}
@@ -257,7 +257,7 @@ jobs:
       - name: コミットして push し、PR がなければ draft で作る
         id: pr
         env:
-          GH_TOKEN: ${{ steps.coder.outputs.github_token }}
+          GH_TOKEN: ${{ github.token }}
           OUTPUT: ${{ steps.coder.outputs.structured_output }}
           EXISTING_PR: ${{ steps.feedback.outputs.pr }}
           HUSKY: 0
@@ -329,9 +329,10 @@ jobs:
       - name: 次へ進む
         env:
           GH_TOKEN: ${{ github.token }}
-          VERDICT: ${{ fromJSON(steps.reviewer.outputs.structured_output).verdict }}
+          OUTPUT: ${{ steps.reviewer.outputs.structured_output }}
           PR: ${{ steps.pr.outputs.number }}
         run: |
+          VERDICT=$(echo "$OUTPUT" | jq -r '.verdict')
           if [ "$VERDICT" = "FIX" ] && [ "$ROUND" -lt "$MAX_ROUNDS" ]; then
             gh workflow run claude-loop.yml -f issue="$ISSUE" -f branch="$BRANCH" -f round="$((ROUND + 1))"
           elif [ "$VERDICT" = "PASS" ]; then

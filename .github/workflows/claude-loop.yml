@@ -1,13 +1,19 @@
 # 1回の実行で「実装 → チェック → レビュー」を1周する。FIX なら自分自身を次の周で起動する
+# Issue にラベルを付けるとゼロから、ループの PR にラベルを付けるとその PR の続きから始める
 name: Claude Loop
 
 on:
   issues:
     types: [labeled]
+  pull_request:
+    types: [labeled]
   workflow_dispatch:
     inputs:
       issue:
         description: Issue 番号
+        required: true
+      branch:
+        description: 作業ブランチ
         required: true
       round:
         description: 何周目か
@@ -15,12 +21,10 @@ on:
 
 env:
   MAX_ROUNDS: 3
-  ISSUE: ${{ github.event.issue.number || inputs.issue }}
-  ROUND: ${{ inputs.round || 1 }}
-  BRANCH: claude/issue-${{ github.event.issue.number || inputs.issue }}
+  LABEL: claude-implement
 
 concurrency:
-  group: claude-loop-${{ github.event.issue.number || inputs.issue }}
+  group: claude-loop-${{ inputs.branch || github.event.pull_request.head.ref || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -35,6 +39,55 @@ jobs:
       actions: write
       id-token: write
     steps:
+      - name: どこから始めるかを決める
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const removeLabel = (issue_number) =>
+              github.rest.issues
+                .removeLabel({ owner, repo, issue_number, name: process.env.LABEL })
+                .catch(() => {});
+
+            let state;
+            if (context.eventName === "issues") {
+              const issue = context.payload.issue.number;
+              await removeLabel(issue);
+              state = { issue, branch: `claude/issue-${issue}-${context.runNumber}`, round: 1, fromDefaultBranch: true };
+            } else if (context.eventName === "pull_request") {
+              const pr = context.payload.pull_request;
+              await removeLabel(pr.number);
+              const match = /^claude\/issue-(\d+)-\d+$/.exec(pr.head.ref);
+              if (match === null || pr.head.repo.full_name !== `${owner}/${repo}`) {
+                core.setFailed("ループが作った PR ではありません");
+                return;
+              }
+              state = { issue: Number(match[1]), branch: pr.head.ref, round: 1, fromDefaultBranch: false };
+            } else {
+              const { issue, branch, round } = context.payload.inputs;
+              state = { issue: Number(issue), branch, round: Number(round), fromDefaultBranch: false };
+            }
+
+            core.exportVariable("ISSUE", state.issue);
+            core.exportVariable("BRANCH", state.branch);
+            core.exportVariable("ROUND", state.round);
+            core.exportVariable("FROM_DEFAULT_BRANCH", state.fromDefaultBranch);
+
+            if (!state.fromDefaultBranch) return;
+            const openPulls = await github.paginate(github.rest.pulls.list, { owner, repo, state: "open", per_page: 100 });
+            const previousAttempts = openPulls.filter(
+              (pull) => pull.head.ref.startsWith(`claude/issue-${state.issue}-`) && pull.head.ref !== state.branch,
+            );
+            for (const pull of previousAttempts) {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: pull.number,
+                body: `Issue から新しく始め直したので閉じます（\`${state.branch}\`）。`,
+              });
+              await github.rest.pulls.update({ owner, repo, pull_number: pull.number, state: "closed" });
+            }
+
       - name: 仕様を取り出す
         id: spec
         uses: actions/github-script@v8
@@ -84,12 +137,12 @@ jobs:
 
       - uses: actions/checkout@v6
         with:
-          ref: ${{ env.ROUND == '1' && github.event.repository.default_branch || env.BRANCH }}
+          ref: ${{ env.FROM_DEFAULT_BRANCH == 'true' && github.event.repository.default_branch || env.BRANCH }}
           fetch-depth: 0
 
-      - name: 1周目なら作業ブランチを作る
-        if: env.ROUND == '1'
-        run: git switch -c "$BRANCH"
+      - name: ゼロから始めるなら作業ブランチを作る
+        if: env.FROM_DEFAULT_BRANCH == 'true'
+        run: git switch -C "$BRANCH"
 
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v6
@@ -100,24 +153,56 @@ jobs:
         env:
           HUSKY: 0
 
-      - name: 前の周のレビューを集める
-        id: previous
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
-          echo "pr=$pr" >> "$GITHUB_OUTPUT"
-          if [ -z "$pr" ]; then exit 0; fi
-          review_id=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr/reviews" \
-            --jq '[.[] | select(.user.login == "github-actions[bot]")] | last | .id // empty')
-          if [ -z "$review_id" ]; then exit 0; fi
-          {
-            echo 'review<<__REVIEW__'
-            gh api "repos/$GITHUB_REPOSITORY/pulls/$pr/reviews/$review_id" --jq '.body'
-            gh api "repos/$GITHUB_REPOSITORY/pulls/$pr/reviews/$review_id/comments" \
-              --jq '.[] | "- \(.path):\(.line // .original_line) \(.body)"'
-            echo '__REVIEW__'
-          } >> "$GITHUB_OUTPUT"
+      - name: レビューとコメントを集める
+        id: feedback
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const trustedAssociations = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+            const removeHtmlComments = (text) => (text ?? "").replace(/<!--[\s\S]*?-->/g, "").trim();
+            const { owner, repo } = context.repo;
+
+            const [pull] = await github.paginate(github.rest.pulls.list, {
+              owner,
+              repo,
+              state: "open",
+              head: `${owner}:${process.env.BRANCH}`,
+            });
+            if (pull === undefined) return;
+            core.setOutput("pr", pull.number);
+
+            const query = { owner, repo, pull_number: pull.number, issue_number: pull.number, per_page: 100 };
+            const reviews = await github.paginate(github.rest.pulls.listReviews, query);
+            const reviewComments = await github.paginate(github.rest.pulls.listReviewComments, query);
+            const comments = await github.paginate(github.rest.issues.listComments, query);
+
+            const loopReview = reviews.findLast((review) => review.user.login === "github-actions[bot]");
+            const since = loopReview?.submitted_at ?? "";
+            const lineComment = (comment) =>
+              `- ${comment.path}:${comment.line ?? comment.original_line} ${removeHtmlComments(comment.body)}`;
+            const isHumanAfterLoopReview = (post, postedAt) =>
+              post.user.type !== "Bot" && trustedAssociations.has(post.author_association) && postedAt > since;
+
+            const sections = [];
+            if (loopReview !== undefined) {
+              const loopLines = reviewComments.filter((comment) => comment.pull_request_review_id === loopReview.id);
+              sections.push(["## 前回のループのレビュー", loopReview.body, ...loopLines.map(lineComment)].join("\n"));
+            }
+            const humanPosts = [
+              ...reviews
+                .filter((review) => isHumanAfterLoopReview(review, review.submitted_at) && review.body)
+                .map((review) => `- ${review.user.login}: ${removeHtmlComments(review.body)}`),
+              ...reviewComments
+                .filter((comment) => isHumanAfterLoopReview(comment, comment.created_at))
+                .map((comment) => `${lineComment(comment)}（${comment.user.login}）`),
+              ...comments
+                .filter((comment) => isHumanAfterLoopReview(comment, comment.created_at))
+                .map((comment) => `- ${comment.user.login}: ${removeHtmlComments(comment.body)}`),
+            ];
+            if (humanPosts.length > 0) {
+              sections.push(["## それ以降の人のレビューとコメント", ...humanPosts].join("\n"));
+            }
+            core.setOutput("text", sections.join("\n\n"));
 
       - name: コーディング担当
         id: coder
@@ -134,8 +219,8 @@ jobs:
             仕様 (${{ steps.spec.outputs.kind }}):
             ${{ steps.spec.outputs.body }}
 
-            前の周のレビュー:
-            ${{ steps.previous.outputs.review || '(なし。1周目です)' }}
+            指摘:
+            ${{ steps.feedback.outputs.text || '(なし。新しく実装してください)' }}
           claude_args: |
             --max-turns 80
             --allowedTools "Read,Edit,Write,Glob,Grep,Bash(pnpm:*),Bash(git status:*),Bash(git diff:*),Bash(gh pr view:*)"
@@ -174,7 +259,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.coder.outputs.github_token }}
           OUTPUT: ${{ steps.coder.outputs.structured_output }}
-          EXISTING_PR: ${{ steps.previous.outputs.pr }}
+          EXISTING_PR: ${{ steps.feedback.outputs.pr }}
           HUSKY: 0
         run: |
           git config user.name "claude[bot]"
@@ -182,7 +267,11 @@ jobs:
           git add -A
           git commit -m "$(echo "$OUTPUT" | jq -r '.summary') (round $ROUND)" || echo "変更なし"
           git remote set-url origin "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
-          git push origin "$BRANCH"
+          if [ "$FROM_DEFAULT_BRANCH" = "true" ]; then
+            git push --force origin "$BRANCH"
+          else
+            git push origin "$BRANCH"
+          fi
           echo "$OUTPUT" | jq -r '.pr_body' > "$RUNNER_TEMP/body.md"
           if [ -n "$EXISTING_PR" ]; then
             gh pr edit "$EXISTING_PR" --title "$(echo "$OUTPUT" | jq -r '.pr_title')" --body-file "$RUNNER_TEMP/body.md"
@@ -208,6 +297,9 @@ jobs:
 
             仕様 (${{ steps.spec.outputs.kind }}):
             ${{ steps.spec.outputs.body }}
+
+            この周の前にあった指摘:
+            ${{ steps.feedback.outputs.text || '(なし)' }}
 
             チェックの結果:
             ${{ steps.checks.outputs.result }}
@@ -241,9 +333,9 @@ jobs:
           PR: ${{ steps.pr.outputs.number }}
         run: |
           if [ "$VERDICT" = "FIX" ] && [ "$ROUND" -lt "$MAX_ROUNDS" ]; then
-            gh workflow run claude-loop.yml -f issue="$ISSUE" -f round="$((ROUND + 1))"
+            gh workflow run claude-loop.yml -f issue="$ISSUE" -f branch="$BRANCH" -f round="$((ROUND + 1))"
           elif [ "$VERDICT" = "PASS" ]; then
             gh pr ready "$PR"
           else
-            gh pr comment "$PR" --body "一次レビューを終えました（判定: $VERDICT、$ROUND 周）。人間の判断を待っています。"
+            gh pr comment "$PR" --body "一次レビューを終えました（判定: $VERDICT、$ROUND 周）。人間の判断を待っています。続きを回すときは、この PR に \`$LABEL\` ラベルを付けてください。"
           fi

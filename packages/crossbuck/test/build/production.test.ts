@@ -57,7 +57,7 @@ const clientAssetContents = async () => {
 };
 
 describe("crossbuck build", () => {
-  test("dist/server/index.jsはdefault exportのfetchでページを描画する", async () => {
+  test("server/index.jsはdefault exportのfetchでページを描画する", async () => {
     const response = await request("/users/42");
     expect(response.status).toBe(200);
     expect(parseHtml(await response.text()).querySelector("h1")?.textContent).toBe("user 42");
@@ -114,5 +114,26 @@ describe("crossbuck build", () => {
     const redirectResponse = await request("/users/me", navigation);
     expect(redirectResponse.status).toBe(303);
     expect(redirectResponse.headers.get("Location")).toBe("/users/1");
+  });
+
+  test("クライアントの出力にあるファイルへのGETとHEADには、ファイルを返す", async () => {
+    const entryUrl = await clientEntryUrl();
+    const getResponse = await request(entryUrl);
+    expect(getResponse.status).toBe(200);
+    expect(getResponse.headers.get("Content-Type")).toBe("text/javascript; charset=utf-8");
+    expect(getResponse.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
+    expect(await getResponse.text()).toBe(await readFile(clientFile(entryUrl), "utf8"));
+    const headResponse = await request(entryUrl, { method: "HEAD" });
+    expect(headResponse.status).toBe(200);
+    expect(await headResponse.text()).toBe("");
+  });
+
+  test("クライアントの出力にないパスや、GETとHEAD以外のメソッドは、利用者のfetchに渡す", async () => {
+    expect((await request("/nope")).status).toBe(404);
+    expect((await request(await clientEntryUrl(), { method: "POST" })).status).toBe(404);
+  });
+
+  test("クライアントの出力の外のファイルは配信しない", async () => {
+    expect((await request("/%2e%2e/server/index.js")).status).toBe(404);
   });
 });

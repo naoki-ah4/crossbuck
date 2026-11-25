@@ -1,11 +1,11 @@
 import { mkdtemp, rm } from "node:fs/promises";
-import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { serve } from "@hono/node-server";
 import type { TestProject } from "vitest/node";
 import { runBuild } from "../../src/build.js";
-import { createProductionServer } from "../../src/start.js";
+import { importServerEntry } from "../helpers/server-entry.js";
 
 declare module "vitest" {
   // eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- 型の拡張には interface が要る
@@ -29,9 +29,10 @@ const buildInProductionMode = async (outDir: string) => {
 export default async (project: TestProject) => {
   const outDir = await mkdtemp(path.join(tmpdir(), "crossbuck-browser-"));
   await buildInProductionMode(outDir);
-  const server = await createProductionServer({ root, outDir });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address: AddressInfo | string | null = server.address();
+  const { default: app } = await importServerEntry(outDir);
+  const server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" });
+  await new Promise<void>((resolve) => server.once("listening", resolve));
+  const address = server.address();
   if (typeof address !== "object" || address === null) {
     throw new Error("the fixture app server has no port");
   }

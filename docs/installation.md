@@ -29,7 +29,7 @@ npm install -D vite typescript @types/react @types/react-dom
   "scripts": {
     "dev": "crossbuck dev",
     "build": "crossbuck build",
-    "start": "crossbuck start"
+    "start": "node dist/server/node.js"
   }
 }
 ```

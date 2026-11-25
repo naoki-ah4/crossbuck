@@ -14,18 +14,32 @@ dist/
 
 サーバー向けの出力の `process.env.NODE_ENV` は、ビルドしたときの `NODE_ENV` に置き換えます。指定がなければ `production` です。
 
+## 出力先
+
+`vite.config.ts` の `build.outDir` に出力します。指定がなければ `dist/` です。
+
+## 静的ファイルの配信
+
+`crossbuck()` の `serveClient` が `true`(既定)のとき、`server/index.js` の `fetch` は、`client/` にあるファイルへの `GET` と `HEAD` に応え、それ以外のリクエストを自分の `fetch` に渡します。NodeでもBunでも同じです。
+
+`/assets/` 以下のファイルには `Cache-Control: public, max-age=31536000, immutable` を付けます。
+
+CDNなどで `client/` を配信するときは、`serveClient: false` にします。
+
+```ts
+crossbuck({ pages: "./pages.ts", server: "./server.ts", client: "./client.ts", serveClient: false });
+```
+
 ## Node
 
-`crossbuck start` で起動します。
+`server/node.js` が `server/index.js` を読み込んで待ち受けます。
 
 ```sh
 npm run build
-npm start -- --port 3000
+node dist/server/node.js --port 3000
 ```
 
-`crossbuck start` は `dist/client/` の静的ファイルを配信し、それ以外のリクエストを `dist/server/index.js` の `fetch` に渡します。
-
-`/assets/` 以下のファイルには `Cache-Control: public, max-age=31536000, immutable` を付けます。
+ポートは、引数 `--port <PORT>`、環境変数 `PORT`、3000 の順に決まります。
 
 ## Bun
 
@@ -33,5 +47,3 @@ npm start -- --port 3000
 bun run build
 bun dist/server/index.js
 ```
-
-`dist/client/` の静的ファイルは配信されません。

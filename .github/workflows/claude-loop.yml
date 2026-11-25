@@ -103,7 +103,7 @@ jobs:
           claude_args: |
             --max-turns 40
             --allowedTools "Read,Glob,Grep"
-            --json-schema '{"type":"object","properties":{"blocking":{"type":"array","items":{"type":"string"}},"notes":{"type":"array","items":{"type":"string"}},"summary":{"type":"string"}},"required":["blocking","notes","summary"]}'
+            --json-schema '{"type":"object","properties":{"blocking":{"type":"array","items":{"type":"string"}}},"required":["blocking"]}'
 
       - name: 仕様レビューを Issue に投稿する
         if: steps.state.outputs.review_spec == 'true'
@@ -113,13 +113,12 @@ jobs:
           ISSUE: ${{ steps.state.outputs.issue }}
           IMPLEMENT: ${{ steps.state.outputs.implement }}
         run: |
-          echo "$OUTPUT" | jq -r --arg implement "$IMPLEMENT" '
-            def list: if length == 0 then "なし" else map("- " + .) | join("\n") end;
-            (if (.blocking | length) > 0 then "重い指摘があるので止めました。仕様を直してから、もう一度ラベルを付けてください。"
-             elif $implement == "true" then "実装に進みます。軽い指摘は、実装とレビューで扱います。"
-             else "仕様レビューだけをしました。" end) as $result
-            | "## 仕様レビュー\n\n\($result)\n\n\(.summary)\n\n### 重い指摘\n\n\(.blocking | list)\n\n### 軽い指摘\n\n\(.notes | list)"
-          ' | gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file -
+          if [ "$(echo "$OUTPUT" | jq '.blocking | length')" != "0" ]; then
+            echo "$OUTPUT" | jq -r '"## 仕様レビュー\n\n仕様を直してから、もう一度ラベルを付けてください。\n\n" + (.blocking | map("- " + .) | join("\n"))' \
+              | gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file -
+          elif [ "$IMPLEMENT" != "true" ]; then
+            gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "## 仕様レビュー"$'\n\n'"指摘はありません。"
+          fi
 
       - name: 実装に進むかを決める
         id: decide
@@ -181,14 +180,6 @@ jobs:
         env:
           HUSKY: 0
 
-      - name: 仕様レビューの軽い指摘を集める
-        id: spec_notes
-        uses: actions/github-script@v8
-        with:
-          script: |
-            const { default: run } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/round/collect-spec-notes.ts`);
-            await run({ github, context, core });
-
       - name: レビューとコメントを集める
         id: feedback
         uses: actions/github-script@v8
@@ -211,9 +202,6 @@ jobs:
 
             仕様 (${{ needs.spec.outputs.kind }}):
             ${{ needs.spec.outputs.body }}
-
-            仕様レビューの軽い指摘:
-            ${{ steps.spec_notes.outputs.text || '(なし)' }}
 
             指摘:
             ${{ steps.feedback.outputs.text || '(なし。新しく実装してください)' }}
@@ -295,9 +283,6 @@ jobs:
 
             仕様 (${{ needs.spec.outputs.kind }}):
             ${{ needs.spec.outputs.body }}
-
-            仕様レビューの軽い指摘:
-            ${{ steps.spec_notes.outputs.text || '(なし)' }}
 
             この周の前にあった指摘:
             ${{ steps.feedback.outputs.text || '(なし)' }}

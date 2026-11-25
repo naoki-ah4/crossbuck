@@ -4,6 +4,7 @@ import { createServer, type Server } from "node:http";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { getRequestListener } from "@hono/node-server";
+import { loadConfigFromFile } from "vite";
 import { functionOf } from "./page-module.js";
 import { defaultOutDir, outputDirectories } from "./vite-plugin.js";
 
@@ -61,10 +62,16 @@ export type ProductionServerOptions = {
   outDir?: string;
 };
 
+const readConfiguredOutDir = async (root: string): Promise<string> => {
+  const loaded = await loadConfigFromFile({ command: "build", mode: "production" }, undefined, root);
+  return loaded?.config.build?.outDir ?? defaultOutDir;
+};
+
 export const createProductionServer = async ({
   root = process.cwd(),
-  outDir = defaultOutDir,
+  outDir,
 }: ProductionServerOptions = {}): Promise<Server> => {
+  outDir ??= await readConfiguredOutDir(root);
   const directories = outputDirectories(path.resolve(root, outDir));
   const entryPath = path.join(directories.server, "index.js");
   const fetch = findServerEntryFetch(await import(pathToFileURL(entryPath).href));

@@ -2,3 +2,4 @@ node_modules/
 dist/
 .yomiyasu/
 .vitest/
+test/fixtures/custom-out-dir/built/

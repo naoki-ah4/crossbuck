@@ -1,5 +1,7 @@
-# 1回の実行で「実装 → チェック → レビュー」を1周する。FIX なら自分自身を次の周で起動する
-# Issue にラベルを付けるとゼロから、ループの PR にラベルを付けるとその PR の続きから始める
+# Issue に claude-spec-review を付けると、仕様レビューだけをする
+# Issue に claude-implement を付けると、仕様レビューのあと、ゼロから実装する
+# ループの PR に claude-implement を付けると、その PR の続きから実装する
+# 実装は1回の実行で「実装 → チェック → レビュー」を1周し、FIX なら自分自身を次の周で起動する
 name: Claude Loop
 
 on:
@@ -30,8 +32,115 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  spec:
+    if: |
+      github.event_name == 'workflow_dispatch' ||
+      github.event.label.name == 'claude-implement' ||
+      (github.event_name == 'issues' && github.event.label.name == 'claude-spec-review')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      id-token: write
+    outputs:
+      issue: ${{ steps.state.outputs.issue }}
+      branch: ${{ steps.state.outputs.branch }}
+      round: ${{ steps.state.outputs.round }}
+      from_default_branch: ${{ steps.state.outputs.from_default_branch }}
+      kind: ${{ steps.spec.outputs.kind }}
+      body: ${{ steps.spec.outputs.body }}
+      proceed: ${{ steps.decide.outputs.proceed }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: どこから始めるかを決める
+        id: state
+        uses: actions/github-script@v8
+        env:
+          TRIGGER_LABEL: ${{ github.event.label.name }}
+          IMPLEMENT_LABEL: ${{ env.LABEL }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          DISPATCH_ISSUE: ${{ inputs.issue }}
+          DISPATCH_BRANCH: ${{ inputs.branch }}
+          DISPATCH_ROUND: ${{ inputs.round }}
+        with:
+          script: |
+            const { default: run } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/spec/decide-start.ts`);
+            await run({ github, context, core });
+
+      - name: 仕様を取り出す
+        id: spec
+        uses: actions/github-script@v8
+        env:
+          ISSUE: ${{ steps.state.outputs.issue }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        with:
+          script: |
+            const { default: run } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/spec/extract-spec.ts`);
+            await run({ github, context, core });
+
+      - name: 仕様レビュー担当
+        id: spec_reviewer
+        if: steps.state.outputs.review_spec == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            REPO: ${{ github.repository }}
+            ISSUE: ${{ steps.state.outputs.issue }}
+
+            .github/prompts/spec-reviewer.md の手順に従って、仕様をレビューしてください。
+
+            仕様 (${{ steps.spec.outputs.kind }}):
+            ${{ steps.spec.outputs.body }}
+          claude_args: |
+            --max-turns 40
+            --allowedTools "Read,Glob,Grep"
+            --json-schema '{"type":"object","properties":{"blocking":{"type":"array","items":{"type":"string"}},"notes":{"type":"array","items":{"type":"string"}},"summary":{"type":"string"}},"required":["blocking","notes","summary"]}'
+
+      - name: 仕様レビューを Issue に投稿する
+        if: steps.state.outputs.review_spec == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTPUT: ${{ steps.spec_reviewer.outputs.structured_output }}
+          ISSUE: ${{ steps.state.outputs.issue }}
+          IMPLEMENT: ${{ steps.state.outputs.implement }}
+        run: |
+          echo "$OUTPUT" | jq -r --arg implement "$IMPLEMENT" '
+            def list: if length == 0 then "なし" else map("- " + .) | join("\n") end;
+            (if (.blocking | length) > 0 then "重い指摘があるので止めました。仕様を直してから、もう一度ラベルを付けてください。"
+             elif $implement == "true" then "実装に進みます。軽い指摘は、実装とレビューで扱います。"
+             else "仕様レビューだけをしました。" end) as $result
+            | "## 仕様レビュー\n\n\($result)\n\n\(.summary)\n\n### 重い指摘\n\n\(.blocking | list)\n\n### 軽い指摘\n\n\(.notes | list)"
+          ' | gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file -
+
+      - name: 実装に進むかを決める
+        id: decide
+        env:
+          OUTPUT: ${{ steps.spec_reviewer.outputs.structured_output }}
+          REVIEW_SPEC: ${{ steps.state.outputs.review_spec }}
+          IMPLEMENT: ${{ steps.state.outputs.implement }}
+        run: |
+          blocking=0
+          if [ "$REVIEW_SPEC" = "true" ]; then
+            blocking=$(echo "$OUTPUT" | jq '.blocking | length')
+          fi
+          if [ "$IMPLEMENT" = "true" ] && [ "$blocking" = "0" ]; then
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
+          fi
+
   round:
-    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'claude-implement'
+    needs: spec
+    if: needs.spec.outputs.proceed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -40,103 +149,12 @@ jobs:
       issues: write
       actions: write
       id-token: write
+    env:
+      ISSUE: ${{ needs.spec.outputs.issue }}
+      BRANCH: ${{ needs.spec.outputs.branch }}
+      ROUND: ${{ needs.spec.outputs.round }}
+      FROM_DEFAULT_BRANCH: ${{ needs.spec.outputs.from_default_branch }}
     steps:
-      - name: どこから始めるかを決める
-        uses: actions/github-script@v8
-        with:
-          script: |
-            const { owner, repo } = context.repo;
-            const removeLabel = (issue_number) =>
-              github.rest.issues
-                .removeLabel({ owner, repo, issue_number, name: process.env.LABEL })
-                .catch(() => {});
-
-            let state;
-            if (context.eventName === "issues") {
-              const issue = context.payload.issue.number;
-              await removeLabel(issue);
-              state = { issue, branch: `claude/issue-${issue}-${context.runNumber}`, round: 1, fromDefaultBranch: true };
-            } else if (context.eventName === "pull_request") {
-              const pr = context.payload.pull_request;
-              await removeLabel(pr.number);
-              const match = /^claude\/issue-(\d+)-\d+$/.exec(pr.head.ref);
-              if (match === null || pr.head.repo.full_name !== `${owner}/${repo}`) {
-                core.setFailed("ループが作った PR ではありません");
-                return;
-              }
-              state = { issue: Number(match[1]), branch: pr.head.ref, round: 1, fromDefaultBranch: false };
-            } else {
-              const { issue, branch, round } = context.payload.inputs;
-              state = { issue: Number(issue), branch, round: Number(round), fromDefaultBranch: false };
-            }
-
-            core.exportVariable("ISSUE", state.issue);
-            core.exportVariable("BRANCH", state.branch);
-            core.exportVariable("ROUND", state.round);
-            core.exportVariable("FROM_DEFAULT_BRANCH", state.fromDefaultBranch);
-
-            if (!state.fromDefaultBranch) return;
-            const openPulls = await github.paginate(github.rest.pulls.list, { owner, repo, state: "open", per_page: 100 });
-            const previousAttempts = openPulls.filter(
-              (pull) => pull.head.ref.startsWith(`claude/issue-${state.issue}-`) && pull.head.ref !== state.branch,
-            );
-            for (const pull of previousAttempts) {
-              await github.rest.issues.createComment({
-                owner,
-                repo,
-                issue_number: pull.number,
-                body: `Issue から新しく始め直したので閉じます（\`${state.branch}\`）。`,
-              });
-              await github.rest.pulls.update({ owner, repo, pull_number: pull.number, state: "closed" });
-            }
-
-      - name: 仕様を取り出す
-        id: spec
-        uses: actions/github-script@v8
-        with:
-          script: |
-            const trustedAssociations = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
-            const requiredHeadingsByKind = {
-              task: ["受け入れ条件", "やらないこと"],
-              bug: ["再現手順", "期待する動作"],
-            };
-            const removeHtmlComments = (text) => (text ?? "").replace(/<!--[\s\S]*?-->/g, "").trim();
-            const hasHeading = (text, heading) => new RegExp(`^#{1,6}\\s*${heading}\\s*$`, "m").test(text);
-            const kindOf = (text) =>
-              Object.keys(requiredHeadingsByKind).find((kind) =>
-                requiredHeadingsByKind[kind].every((heading) => hasHeading(text, heading)),
-              );
-
-            const { owner, repo } = context.repo;
-            const issue_number = Number(process.env.ISSUE);
-            const { data: issue } = await github.rest.issues.get({ owner, repo, issue_number });
-            const comments = await github.paginate(github.rest.issues.listComments, {
-              owner,
-              repo,
-              issue_number,
-              per_page: 100,
-            });
-
-            const spec = [issue, ...comments]
-              .filter((post) => trustedAssociations.has(post.author_association))
-              .map((post) => removeHtmlComments(post.body))
-              .reverse()
-              .find(kindOf);
-
-            if (spec === undefined) {
-              const templates = `https://github.com/${owner}/${repo}/tree/${context.payload.repository.default_branch}/.github/spec-templates`;
-              await github.rest.issues.createComment({
-                owner,
-                repo,
-                issue_number,
-                body: `仕様が見つからないので止めました。[テンプレート](${templates}) の形でコメントしてから、もう一度ラベルを付けてください。`,
-              });
-              core.setFailed("仕様が見つかりません");
-              return;
-            }
-            core.setOutput("kind", kindOf(spec));
-            core.setOutput("body", spec);
-
       - uses: actions/checkout@v6
         with:
           ref: ${{ env.FROM_DEFAULT_BRANCH == 'true' && github.event.repository.default_branch || env.BRANCH }}
@@ -145,6 +163,14 @@ jobs:
       - name: ゼロから始めるなら作業ブランチを作る
         if: env.FROM_DEFAULT_BRANCH == 'true'
         run: git switch -C "$BRANCH"
+
+      - name: ゼロから始めるなら、前の試行の PR を閉じる
+        if: env.FROM_DEFAULT_BRANCH == 'true'
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const { default: run } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/round/close-previous-attempts.ts`);
+            await run({ github, context, core });
 
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v6
@@ -155,56 +181,21 @@ jobs:
         env:
           HUSKY: 0
 
+      - name: 仕様レビューの軽い指摘を集める
+        id: spec_notes
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const { default: run } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/round/collect-spec-notes.ts`);
+            await run({ github, context, core });
+
       - name: レビューとコメントを集める
         id: feedback
         uses: actions/github-script@v8
         with:
           script: |
-            const trustedAssociations = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
-            const removeHtmlComments = (text) => (text ?? "").replace(/<!--[\s\S]*?-->/g, "").trim();
-            const { owner, repo } = context.repo;
-
-            const [pull] = await github.paginate(github.rest.pulls.list, {
-              owner,
-              repo,
-              state: "open",
-              head: `${owner}:${process.env.BRANCH}`,
-            });
-            if (pull === undefined) return;
-            core.setOutput("pr", pull.number);
-
-            const query = { owner, repo, pull_number: pull.number, issue_number: pull.number, per_page: 100 };
-            const reviews = await github.paginate(github.rest.pulls.listReviews, query);
-            const reviewComments = await github.paginate(github.rest.pulls.listReviewComments, query);
-            const comments = await github.paginate(github.rest.issues.listComments, query);
-
-            const loopReview = reviews.findLast((review) => review.user.login === "github-actions[bot]");
-            const since = loopReview?.submitted_at ?? "";
-            const lineComment = (comment) =>
-              `- ${comment.path}:${comment.line ?? comment.original_line} ${removeHtmlComments(comment.body)}`;
-            const isHumanAfterLoopReview = (post, postedAt) =>
-              post.user.type !== "Bot" && trustedAssociations.has(post.author_association) && postedAt > since;
-
-            const sections = [];
-            if (loopReview !== undefined) {
-              const loopLines = reviewComments.filter((comment) => comment.pull_request_review_id === loopReview.id);
-              sections.push(["## 前回のループのレビュー", loopReview.body, ...loopLines.map(lineComment)].join("\n"));
-            }
-            const humanPosts = [
-              ...reviews
-                .filter((review) => isHumanAfterLoopReview(review, review.submitted_at) && review.body)
-                .map((review) => `- ${review.user.login}: ${removeHtmlComments(review.body)}`),
-              ...reviewComments
-                .filter((comment) => isHumanAfterLoopReview(comment, comment.created_at))
-                .map((comment) => `${lineComment(comment)}（${comment.user.login}）`),
-              ...comments
-                .filter((comment) => isHumanAfterLoopReview(comment, comment.created_at))
-                .map((comment) => `- ${comment.user.login}: ${removeHtmlComments(comment.body)}`),
-            ];
-            if (humanPosts.length > 0) {
-              sections.push(["## それ以降の人のレビューとコメント", ...humanPosts].join("\n"));
-            }
-            core.setOutput("text", sections.join("\n\n"));
+            const { default: run } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/round/collect-feedback.ts`);
+            await run({ github, context, core });
 
       - name: コーディング担当
         id: coder
@@ -218,8 +209,11 @@ jobs:
 
             .github/prompts/coder.md の手順に従って作業してください。
 
-            仕様 (${{ steps.spec.outputs.kind }}):
-            ${{ steps.spec.outputs.body }}
+            仕様 (${{ needs.spec.outputs.kind }}):
+            ${{ needs.spec.outputs.body }}
+
+            仕様レビューの軽い指摘:
+            ${{ steps.spec_notes.outputs.text || '(なし)' }}
 
             指摘:
             ${{ steps.feedback.outputs.text || '(なし。新しく実装してください)' }}
@@ -299,8 +293,11 @@ jobs:
 
             .github/prompts/reviewer.md の手順に従ってレビューしてください。
 
-            仕様 (${{ steps.spec.outputs.kind }}):
-            ${{ steps.spec.outputs.body }}
+            仕様 (${{ needs.spec.outputs.kind }}):
+            ${{ needs.spec.outputs.body }}
+
+            仕様レビューの軽い指摘:
+            ${{ steps.spec_notes.outputs.text || '(なし)' }}
 
             この周の前にあった指摘:
             ${{ steps.feedback.outputs.text || '(なし)' }}

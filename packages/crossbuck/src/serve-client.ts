@@ -36,9 +36,10 @@ const fileResponse = async (filePath: string, pathname: string, method: string):
 };
 
 /** クライアントの出力にあるファイルへのGETとHEADに応え、それ以外をappのfetchに渡す */
-export const serveClientFiles = (app: { fetch: FetchHandler }, clientDirectoryUrl: URL): { fetch: FetchHandler } => {
+export const serveClientFiles = <App extends { fetch: FetchHandler }>(app: App, clientDirectoryUrl: URL): App => {
   const clientDirectory = path.resolve(fileURLToPath(clientDirectoryUrl));
   return {
+    ...app,
     fetch: async (request) => {
       if (request.method !== "GET" && request.method !== "HEAD") {
         return app.fetch(request);

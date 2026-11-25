@@ -8,6 +8,10 @@ describe("resolvePort", () => {
     expect(resolvePort([], {})).toBe(3000);
   });
 
+  test("空文字のPORTは指定なしとして扱う", () => {
+    expect(resolvePort([], { PORT: "" })).toBe(3000);
+  });
+
   test("ポートとして不正な値はエラーにする", () => {
     expect(() => resolvePort(["--port", "abc"], {})).toThrow("Invalid port: abc");
     expect(() => resolvePort([], { PORT: "70000" })).toThrow("Invalid port: 70000");

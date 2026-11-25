@@ -22,6 +22,8 @@ on:
 env:
   MAX_ROUNDS: 3
   LABEL: claude-implement
+  WORKING_LABEL: claude-working
+  HUMAN_REVIEWER: naoki-ah4
 
 concurrency:
   group: claude-loop-${{ inputs.branch || github.event.pull_request.head.ref || github.run_id }}
@@ -254,7 +256,7 @@ jobs:
             echo '__CHECKS__'
           } >> "$GITHUB_OUTPUT"
 
-      - name: コミットして push し、PR がなければ draft で作る
+      - name: コミットして push し、PR がなければ作る
         id: pr
         env:
           GH_TOKEN: ${{ github.token }}
@@ -273,13 +275,15 @@ jobs:
             git push origin "$BRANCH"
           fi
           echo "$OUTPUT" | jq -r '.pr_body' > "$RUNNER_TEMP/body.md"
+          gh label create "$WORKING_LABEL" --force --description "Claude のループが作業中"
           if [ -n "$EXISTING_PR" ]; then
-            gh pr edit "$EXISTING_PR" --title "$(echo "$OUTPUT" | jq -r '.pr_title')" --body-file "$RUNNER_TEMP/body.md"
+            gh pr edit "$EXISTING_PR" --title "$(echo "$OUTPUT" | jq -r '.pr_title')" --body-file "$RUNNER_TEMP/body.md" \
+              --add-label "$WORKING_LABEL"
             echo "number=$EXISTING_PR" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          gh pr create --draft --head "$BRANCH" --title "$(echo "$OUTPUT" | jq -r '.pr_title')" \
-            --body-file "$RUNNER_TEMP/body.md"
+          gh pr create --head "$BRANCH" --title "$(echo "$OUTPUT" | jq -r '.pr_title')" \
+            --body-file "$RUNNER_TEMP/body.md" --label "$WORKING_LABEL"
           echo "number=$(gh pr view "$BRANCH" --json number --jq .number)" >> "$GITHUB_OUTPUT"
 
       - name: レビュー担当
@@ -335,8 +339,7 @@ jobs:
           VERDICT=$(echo "$OUTPUT" | jq -r '.verdict')
           if [ "$VERDICT" = "FIX" ] && [ "$ROUND" -lt "$MAX_ROUNDS" ]; then
             gh workflow run claude-loop.yml -f issue="$ISSUE" -f branch="$BRANCH" -f round="$((ROUND + 1))"
-          elif [ "$VERDICT" = "PASS" ]; then
-            gh pr ready "$PR"
-          else
-            gh pr comment "$PR" --body "一次レビューを終えました（判定: $VERDICT、$ROUND 周）。人間の判断を待っています。続きを回すときは、この PR に \`$LABEL\` ラベルを付けてください。"
+            exit 0
           fi
+          gh pr edit "$PR" --remove-label "$WORKING_LABEL" --add-reviewer "$HUMAN_REVIEWER"
+          gh pr comment "$PR" --body "一次レビューを終えました（判定: $VERDICT、$ROUND 周）。続きを回すときは、この PR に \`$LABEL\` ラベルを付けてください。"

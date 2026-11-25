@@ -4,7 +4,7 @@
 
 ## Crossbuck について
 
-Crossbuck は「普通に書ける React フレームワーク」です。RSC を使わず、暗黙の動作を持たないことを方針にしています。原則と全体の仕様は `README.md` に、利用者向けの詳しい仕様は `docs/` にあります。設計を変えるときは、まず `README.md` の原則に合うかを確かめてください。
+Crossbuck は「普通に書ける React フレームワーク」です。RSC を使わず、暗黙の動作を最小限にすることを方針にしています。原則は `README.md` に、利用者向けの仕様は `docs/` にあります。設計を変えるときは、まず `README.md` の原則に合うかを確かめてください。
 
 設計で避けているもの:
 
@@ -23,7 +23,7 @@ pnpm のワークスペースです。
 | `examples/`                 | Crossbuck を使うアプリの例                                                         |
 | `tools/`                    | リポジトリの開発で使う設定。`tools/eslint-config` は ESLint の設定とカスタムルール |
 | `docs/`                     | 利用者向けのドキュメント                                                           |
-| `README.md`                 | Crossbuck の考え方と全体の仕様                                                     |
+| `README.md`                 | Crossbuck の原則と書き方の例                                                       |
 
 ### packages/crossbuck
 

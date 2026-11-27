@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Plugin, ResolvedConfig, Rolldown } from "vite";
 import { createPageMatcher, readPagePatterns, type PageMatcher } from "./page-patterns.js";
 import { transformPageModule } from "./page-transform.js";
@@ -8,6 +9,12 @@ const documentModuleId = "virtual:crossbuck/document";
 const resolvedDocumentModuleId = `\0${documentModuleId}`;
 export const serverEntryModuleId = "virtual:crossbuck/server-entry";
 const resolvedServerEntryModuleId = `\0${serverEntryModuleId}`;
+const nodeEntryModuleId = "virtual:crossbuck/node-entry";
+const serveClientModuleId = "virtual:crossbuck/serve-client";
+const ownModuleIds = new Map([
+  [nodeEntryModuleId, "./node-server.js"],
+  [serveClientModuleId, "./serve-client.js"],
+]);
 
 export const defaultOutDir = "dist";
 
@@ -28,6 +35,8 @@ export type CrossbuckPluginOptions = {
   server: string;
   /** ブラウザの入口。rootからの相対パス */
   client: string;
+  /** ビルドしたサーバーの fetch でクライアントの出力を配信する。既定は true */
+  serveClient?: boolean;
 };
 
 export const pluginName = "crossbuck";
@@ -81,7 +90,7 @@ const buildClientEntryTags = ({ file, imports, css }: ClientEntryOutput, base: s
   return [...styles, ...preloads, `<script type="module" src="${base}${file}"></script>`].join("");
 };
 
-export const crossbuck = ({ pages, server, client }: CrossbuckPluginOptions): Plugin => {
+export const crossbuck = ({ pages, server, client, serveClient = true }: CrossbuckPluginOptions): Plugin => {
   const state: {
     root: string;
     base: string;
@@ -127,7 +136,7 @@ export const crossbuck = ({ pages, server, client }: CrossbuckPluginOptions): Pl
                 : {},
             build: {
               outDir: state.directories.server,
-              rolldownOptions: { input: { index: path.resolve(root, server) } },
+              rolldownOptions: { input: { index: serverEntryModuleId, node: nodeEntryModuleId } },
             },
           },
         },
@@ -165,15 +174,27 @@ export const crossbuck = ({ pages, server, client }: CrossbuckPluginOptions): Pl
         }
       });
     },
-    resolveId: (id) => {
+    async resolveId(id) {
       if (id === documentModuleId) {
         return resolvedDocumentModuleId;
       }
-      return id === serverEntryModuleId ? resolvedServerEntryModuleId : undefined;
+      if (id === serverEntryModuleId) {
+        return resolvedServerEntryModuleId;
+      }
+      const ownModule = ownModuleIds.get(id);
+      return ownModule ? this.resolve(ownModule, fileURLToPath(import.meta.url)) : undefined;
     },
     load: (id) => {
       if (id === resolvedServerEntryModuleId) {
-        return `export { default } from ${JSON.stringify(state.serverEntryFile)}`;
+        const userEntry = JSON.stringify(state.serverEntryFile);
+        if (state.command === "serve" || !serveClient) {
+          return `export { default } from ${userEntry}`;
+        }
+        return [
+          `import app from ${userEntry}`,
+          `import { serveClientFiles } from ${JSON.stringify(serveClientModuleId)}`,
+          `export default serveClientFiles(app, new URL("../client/", import.meta.url))`,
+        ].join(";");
       }
       if (id !== resolvedDocumentModuleId) {
         return undefined;

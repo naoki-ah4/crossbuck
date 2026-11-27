@@ -96,4 +96,4 @@ npm run build
 npm start
 ```
 
-`build` が `dist/` に出力し、`start` がそれをNodeで起動します。
+`build` が `dist/` に出力し、`server/node.js` がそれをNodeで起動します。

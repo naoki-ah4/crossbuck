@@ -267,11 +267,11 @@ importers:
         specifier: ^2.1.11
         version: 2.1.11(hono@4.13.22)
       '@oxc-project/types':
-        specifier: 0.156.0
-        version: 0.156.0
+        specifier: 0.160.0
+        version: 0.160.0
       oxc-walker:
         specifier: 1.1.1
-        version: 1.1.1(@oxc-project/types@0.156.0)(rolldown@1.2.19)
+        version: 1.1.1(@oxc-project/types@0.160.0)(rolldown@1.2.19)
       picomatch:
         specifier: ^4.0.7
         version: 4.0.7
@@ -532,6 +532,9 @@ packages:
 
   '@oxc-project/types@0.156.0':
     resolution: {integrity: sha512-1Duyg48TdJNdyhEB8Xn1L36bT9Pv6GUtlKjHxOys8xkaF/rQq3XJE+bAurSK/AgIz5mGFsb77cn9Pb20+WCScw==}
+
+  '@oxc-project/types@0.160.0':
+    resolution: {integrity: sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA==}
 
   '@oxfmt/binding-android-arm-eabi@0.80.0':
     resolution: {integrity: sha512-IKgbKL684l/0zb1yAIr7YkqmUsZmO6O02ELkb+78SLFsDJAJxCtPtLypHGUGNpeOrsdIHXIZMxYGo/9QYSHuhg==}
@@ -1936,6 +1939,8 @@ snapshots:
 
   '@oxc-project/types@0.156.0': {}
 
+  '@oxc-project/types@0.160.0': {}
+
   '@oxfmt/binding-android-arm-eabi@0.80.0':
     optional: true
 
@@ -2648,9 +2653,9 @@ snapshots:
       type-check: 0.4.0
       word-wrap: 1.2.5
 
-  oxc-walker@1.1.1(@oxc-project/types@0.156.0)(rolldown@1.2.19):
+  oxc-walker@1.1.1(@oxc-project/types@0.160.0)(rolldown@1.2.19):
     optionalDependencies:
-      '@oxc-project/types': 0.156.0
+      '@oxc-project/types': 0.160.0
       rolldown: 1.2.19
 
   oxfmt@0.80.0:

@@ -73,7 +73,7 @@ jobs:
           claude_args: |
             --model claude-sonnet-5-5
             --max-turns 40
-            --allowedTools "Read,Glob,Grep,WebFetch,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh release view:*),Bash(gh release list:*),Bash(npm view:*),Bash(npm diff:*)"
+            --allowedTools "Read,Glob,Grep,WebFetch,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh release view:*),Bash(gh release list:*),Bash(npm view:*),Bash(npm diff:*),Bash(head:*),Bash(tail:*),Bash(grep:*),Bash(wc:*),Bash(jq:*)"
             --json-schema '{"type":"object","properties":{"verdict":{"enum":["PASS","FAIL"]},"body":{"type":"string"}},"required":["verdict","body"]}'
 
       - name: レビューを PR に投稿する

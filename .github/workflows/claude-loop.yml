@@ -51,9 +51,9 @@ jobs:
     steps:
       - name: ループの App のトークンを作る
         id: app-token
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
-          app-id: ${{ vars.LOOP_APP_ID }}
+          client-id: ${{ vars.LOOP_APP_CLIENT_ID }}
           private-key: ${{ secrets.LOOP_APP_PRIVATE_KEY }}
           permission-contents: read
           permission-issues: write
@@ -162,9 +162,9 @@ jobs:
     steps:
       - name: ループの App のトークンを作る
         id: app-token
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
-          app-id: ${{ vars.LOOP_APP_ID }}
+          client-id: ${{ vars.LOOP_APP_CLIENT_ID }}
           private-key: ${{ secrets.LOOP_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-workflows: write
@@ -267,9 +267,9 @@ jobs:
       # App のトークンは1時間で切れるので、コーディング担当のあとで作り直す
       - name: ループの App のトークンを作り直す
         id: late-token
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
-          app-id: ${{ vars.LOOP_APP_ID }}
+          client-id: ${{ vars.LOOP_APP_CLIENT_ID }}
           private-key: ${{ secrets.LOOP_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-workflows: write

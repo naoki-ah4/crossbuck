@@ -159,6 +159,7 @@ jobs:
         with:
           ref: ${{ env.FROM_DEFAULT_BRANCH == 'true' && github.event.repository.default_branch || env.BRANCH }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: ゼロから始めるなら作業ブランチを作る
         if: env.FROM_DEFAULT_BRANCH == 'true'
@@ -240,10 +241,21 @@ jobs:
             echo '__CHECKS__'
           } >> "$GITHUB_OUTPUT"
 
+      # GITHUB_TOKEN では .github/workflows/ を push できないので、push だけ App のトークンを使う
+      - name: push 用のトークンを作る
+        id: push-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.LOOP_APP_ID }}
+          private-key: ${{ secrets.LOOP_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-workflows: write
+
       - name: コミットして push し、PR がなければ作る
         id: pr
         env:
           GH_TOKEN: ${{ github.token }}
+          PUSH_TOKEN: ${{ steps.push-token.outputs.token }}
           OUTPUT: ${{ steps.coder.outputs.structured_output }}
           EXISTING_PR: ${{ steps.feedback.outputs.pr }}
           HUSKY: 0
@@ -252,7 +264,7 @@ jobs:
           git config user.email "claude[bot]@users.noreply.github.com"
           git add -A
           git commit -m "$(echo "$OUTPUT" | jq -r '.summary') (round $ROUND)" || echo "変更なし"
-          git remote set-url origin "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
+          git remote set-url origin "https://x-access-token:$PUSH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
           if [ "$FROM_DEFAULT_BRANCH" = "true" ]; then
             git push --force origin "$BRANCH"
           else

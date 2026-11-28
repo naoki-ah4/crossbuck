@@ -2,9 +2,8 @@
 import { parseArgs } from "node:util";
 import { runBuild } from "./build.js";
 import { startDevServer } from "./dev.js";
-import { startServer } from "./start.js";
 
-const usage = "Usage: crossbuck <dev|build|start> [--port <number>]";
+const usage = "Usage: crossbuck <dev|build> [--port <number>]";
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -20,8 +19,6 @@ if (command === "dev") {
   await startDevServer({ port });
 } else if (command === "build") {
   await runBuild();
-} else if (command === "start") {
-  await startServer({ port });
 } else {
   console.log(usage);
   process.exit(command ? 1 : 0);

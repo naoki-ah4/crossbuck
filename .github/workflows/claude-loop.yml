@@ -192,7 +192,7 @@ jobs:
             const { default: run } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/round/close-previous-attempts.ts`);
             await run({ github, context, core });
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 24

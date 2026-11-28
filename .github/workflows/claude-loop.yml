@@ -39,11 +39,7 @@ jobs:
       (github.event_name == 'issues' && github.event.label.name == 'claude-spec-review')
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    permissions:
-      contents: read
-      pull-requests: write
-      issues: write
-      id-token: write
+    permissions: {}
     outputs:
       issue: ${{ steps.state.outputs.issue }}
       branch: ${{ steps.state.outputs.branch }}
@@ -53,8 +49,19 @@ jobs:
       body: ${{ steps.spec.outputs.body }}
       proceed: ${{ steps.decide.outputs.proceed }}
     steps:
+      - name: ループの App のトークンを作る
+        id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.LOOP_APP_ID }}
+          private-key: ${{ secrets.LOOP_APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-issues: write
+          permission-pull-requests: write
+
       - uses: actions/checkout@v6
         with:
+          token: ${{ steps.app-token.outputs.token }}
           ref: ${{ github.event.repository.default_branch }}
 
       - name: どこから始めるかを決める
@@ -71,6 +78,7 @@ jobs:
           DISPATCH_BRANCH: ${{ inputs.branch }}
           DISPATCH_ROUND: ${{ inputs.round }}
         with:
+          github-token: ${{ steps.app-token.outputs.token }}
           script: |
             const { default: run } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/spec/decide-start.ts`);
             await run({ github, context, core });
@@ -82,6 +90,7 @@ jobs:
           ISSUE: ${{ steps.state.outputs.issue }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         with:
+          github-token: ${{ steps.app-token.outputs.token }}
           script: |
             const { default: run } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/spec/extract-spec.ts`);
             await run({ github, context, core });
@@ -92,7 +101,8 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          allowed_bots: github-actions
+          github_token: ${{ steps.app-token.outputs.token }}
+          allowed_bots: ${{ steps.app-token.outputs.app-slug }}
           prompt: |
             REPO: ${{ github.repository }}
             ISSUE: ${{ steps.state.outputs.issue }}
@@ -109,7 +119,7 @@ jobs:
       - name: 仕様レビューを Issue に投稿する
         if: steps.state.outputs.review_spec == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
           OUTPUT: ${{ steps.spec_reviewer.outputs.structured_output }}
           ISSUE: ${{ steps.state.outputs.issue }}
           IMPLEMENT: ${{ steps.state.outputs.implement }}
@@ -143,20 +153,28 @@ jobs:
     if: needs.spec.outputs.proceed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    permissions:
-      contents: write
-      pull-requests: write
-      issues: write
-      actions: write
-      id-token: write
+    permissions: {}
     env:
       ISSUE: ${{ needs.spec.outputs.issue }}
       BRANCH: ${{ needs.spec.outputs.branch }}
       ROUND: ${{ needs.spec.outputs.round }}
       FROM_DEFAULT_BRANCH: ${{ needs.spec.outputs.from_default_branch }}
     steps:
+      - name: ループの App のトークンを作る
+        id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.LOOP_APP_ID }}
+          private-key: ${{ secrets.LOOP_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-workflows: write
+          permission-issues: write
+          permission-pull-requests: write
+          permission-actions: write
+
       - uses: actions/checkout@v6
         with:
+          token: ${{ steps.app-token.outputs.token }}
           ref: ${{ env.FROM_DEFAULT_BRANCH == 'true' && github.event.repository.default_branch || env.BRANCH }}
           fetch-depth: 0
           persist-credentials: false
@@ -169,6 +187,7 @@ jobs:
         if: env.FROM_DEFAULT_BRANCH == 'true'
         uses: actions/github-script@v8
         with:
+          github-token: ${{ steps.app-token.outputs.token }}
           script: |
             const { default: run } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/round/close-previous-attempts.ts`);
             await run({ github, context, core });
@@ -185,7 +204,10 @@ jobs:
       - name: レビューとコメントを集める
         id: feedback
         uses: actions/github-script@v8
+        env:
+          LOOP_BOT_LOGIN: ${{ steps.app-token.outputs.app-slug }}[bot]
         with:
+          github-token: ${{ steps.app-token.outputs.token }}
           script: |
             const { default: run } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/round/collect-feedback.ts`);
             await run({ github, context, core });
@@ -195,7 +217,8 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          allowed_bots: github-actions
+          github_token: ${{ steps.app-token.outputs.token }}
+          allowed_bots: ${{ steps.app-token.outputs.app-slug }}
           prompt: |
             REPO: ${{ github.repository }}
             ISSUE: ${{ env.ISSUE }}
@@ -216,7 +239,7 @@ jobs:
       - name: 仕様で止まったら Issue に質問して終わる
         if: fromJSON(steps.coder.outputs.structured_output || '{}').status == 'blocked'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
           OUTPUT: ${{ steps.coder.outputs.structured_output }}
         run: |
           echo "$OUTPUT" | jq -r '"## 実装を止めました\n\n" + (.question // .summary)' \
@@ -241,21 +264,23 @@ jobs:
             echo '__CHECKS__'
           } >> "$GITHUB_OUTPUT"
 
-      # GITHUB_TOKEN では .github/workflows/ を push できないので、push だけ App のトークンを使う
-      - name: push 用のトークンを作る
-        id: push-token
+      # App のトークンは1時間で切れるので、コーディング担当のあとで作り直す
+      - name: ループの App のトークンを作り直す
+        id: late-token
         uses: actions/create-github-app-token@v2
         with:
           app-id: ${{ vars.LOOP_APP_ID }}
           private-key: ${{ secrets.LOOP_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-workflows: write
+          permission-issues: write
+          permission-pull-requests: write
+          permission-actions: write
 
       - name: コミットして push し、PR がなければ作る
         id: pr
         env:
-          GH_TOKEN: ${{ github.token }}
-          PUSH_TOKEN: ${{ steps.push-token.outputs.token }}
+          GH_TOKEN: ${{ steps.late-token.outputs.token }}
           OUTPUT: ${{ steps.coder.outputs.structured_output }}
           EXISTING_PR: ${{ steps.feedback.outputs.pr }}
           HUSKY: 0
@@ -264,7 +289,7 @@ jobs:
           git config user.email "claude[bot]@users.noreply.github.com"
           git add -A
           git commit -m "$(echo "$OUTPUT" | jq -r '.summary') (round $ROUND)" || echo "変更なし"
-          git remote set-url origin "https://x-access-token:$PUSH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
+          git remote set-url origin "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
           if [ "$FROM_DEFAULT_BRANCH" = "true" ]; then
             git push --force origin "$BRANCH"
           else
@@ -287,7 +312,8 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          allowed_bots: github-actions
+          github_token: ${{ steps.late-token.outputs.token }}
+          allowed_bots: ${{ steps.late-token.outputs.app-slug }}
           prompt: |
             REPO: ${{ github.repository }}
             PR: ${{ steps.pr.outputs.number }}
@@ -312,7 +338,7 @@ jobs:
 
       - name: レビューを PR に投稿する
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.late-token.outputs.token }}
           OUTPUT: ${{ steps.reviewer.outputs.structured_output }}
           PR: ${{ steps.pr.outputs.number }}
         run: |
@@ -329,7 +355,7 @@ jobs:
 
       - name: 次へ進む
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.late-token.outputs.token }}
           OUTPUT: ${{ steps.reviewer.outputs.structured_output }}
           PR: ${{ steps.pr.outputs.number }}
         run: |

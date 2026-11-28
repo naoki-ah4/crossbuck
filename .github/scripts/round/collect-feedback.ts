@@ -1,5 +1,5 @@
 import { requiredEnv } from "../shared/env.ts";
-import { loopBotLogin, removeHtmlComments, trustedAssociations } from "../shared/posts.ts";
+import { removeHtmlComments, trustedAssociations } from "../shared/posts.ts";
 import type { ScriptArguments } from "../shared/script-arguments.ts";
 
 type Post = {
@@ -31,6 +31,7 @@ export default async ({ github, context, core }: ScriptArguments): Promise<void>
   const reviewComments = await github.paginate(github.rest.pulls.listReviewComments, query);
   const comments = await github.paginate(github.rest.issues.listComments, query);
 
+  const loopBotLogin = requiredEnv("LOOP_BOT_LOGIN");
   const loopReview = reviews.findLast((review) => review.user?.login === loopBotLogin);
   const loopReviewedAt = loopReview?.submitted_at ?? "";
   const isHumanPostAfterLoopReview = (post: Post, postedAt: string | undefined) =>

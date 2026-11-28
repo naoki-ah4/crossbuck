@@ -13,11 +13,11 @@ npm create crossbuck@latest my-app
 Node.js 24以上が必要です。
 
 ```sh
-npm install crossbuck react react-dom
+npm install crossbuck hono react react-dom
 npm install -D vite typescript @types/react @types/react-dom
 ```
 
-`crossbuck` は `react`、`react-dom`、`vite` をpeerDependenciesとして使います。
+`crossbuck` は `hono`、`react`、`react-dom`、`vite` をpeerDependenciesとして使います。
 
 ### 2. package.json
 

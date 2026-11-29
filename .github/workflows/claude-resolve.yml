@@ -11,7 +11,7 @@ env:
   ONLY_LABEL: claude-resolve-only
   MERGE_LABEL: claude-resolve-merge
 
-# claude-loop と同じグループにして、同じブランチへの push が重ならないようにする
+# claude-code、claude-review と同じグループにして、同じブランチへの push が重ならないようにする
 concurrency:
   group: claude-loop-${{ github.event.pull_request.head.ref }}
   cancel-in-progress: false

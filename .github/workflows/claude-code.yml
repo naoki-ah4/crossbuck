@@ -1,12 +1,9 @@
-# Issue に claude-spec-review を付けると、仕様レビューだけをする
-# Issue に claude-implement を付けると、仕様レビューのあと、ゼロから実装する
 # ループの PR に claude-implement を付けると、その PR の続きから実装する
-# 実装は1回の実行で「実装 → チェック → レビュー」を1周し、FIX なら自分自身を次の周で起動する
-name: Claude Loop
+# claude-spec と claude-review からは workflow_dispatch で起動される
+# 実装して push したら、claude-review を起動する
+name: Claude Code
 
 on:
-  issues:
-    types: [labeled]
   pull_request:
     types: [labeled]
   workflow_dispatch:
@@ -20,25 +17,23 @@ on:
       round:
         description: 何周目か
         required: true
+      from_default_branch:
+        description: デフォルトブランチからゼロから始めるか
+        type: boolean
+        default: false
 
 env:
-  MAX_ROUNDS: 3
-  LABEL: claude-implement
   WORKING_LABEL: claude-working
-  HUMAN_REVIEWER: naoki-ah4
 
 concurrency:
-  group: claude-loop-${{ inputs.branch || github.event.pull_request.head.ref || github.run_id }}
+  group: claude-loop-${{ inputs.branch || github.event.pull_request.head.ref }}
   cancel-in-progress: false
 
 jobs:
-  spec:
-    if: |
-      github.event_name == 'workflow_dispatch' ||
-      github.event.label.name == 'claude-implement' ||
-      (github.event_name == 'issues' && github.event.label.name == 'claude-spec-review')
+  start:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'claude-implement'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     permissions: {}
     outputs:
       issue: ${{ steps.state.outputs.issue }}
@@ -47,7 +42,6 @@ jobs:
       from_default_branch: ${{ steps.state.outputs.from_default_branch }}
       kind: ${{ steps.spec.outputs.kind }}
       body: ${{ steps.spec.outputs.body }}
-      proceed: ${{ steps.decide.outputs.proceed }}
     steps:
       - name: ループの App のトークンを作る
         id: app-token
@@ -69,18 +63,17 @@ jobs:
         uses: actions/github-script@v9
         env:
           TRIGGER_LABEL: ${{ github.event.label.name }}
-          IMPLEMENT_LABEL: ${{ env.LABEL }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
           PR_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
           DISPATCH_ISSUE: ${{ inputs.issue }}
           DISPATCH_BRANCH: ${{ inputs.branch }}
           DISPATCH_ROUND: ${{ inputs.round }}
+          DISPATCH_FROM_DEFAULT_BRANCH: ${{ inputs.from_default_branch }}
         with:
           github-token: ${{ steps.app-token.outputs.token }}
           script: |
-            const { default: run } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/spec/decide-start.ts`);
+            const { default: run } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/round/decide-start.ts`);
             await run({ github, context, core });
 
       - name: 仕様を取り出す
@@ -95,70 +88,16 @@ jobs:
             const { default: run } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/spec/extract-spec.ts`);
             await run({ github, context, core });
 
-      - name: 仕様レビュー担当
-        id: spec_reviewer
-        if: steps.state.outputs.review_spec == 'true'
-        uses: anthropics/claude-code-action@v1
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          github_token: ${{ steps.app-token.outputs.token }}
-          allowed_bots: ${{ steps.app-token.outputs.app-slug }}
-          prompt: |
-            REPO: ${{ github.repository }}
-            ISSUE: ${{ steps.state.outputs.issue }}
-
-            .github/prompts/spec-reviewer.md の手順に従って、仕様をレビューしてください。
-
-            仕様 (${{ steps.spec.outputs.kind }}):
-            ${{ steps.spec.outputs.body }}
-          claude_args: |
-            --max-turns 40
-            --allowedTools "Read,Glob,Grep"
-            --json-schema '{"type":"object","properties":{"blocking":{"type":"array","items":{"type":"string"}}},"required":["blocking"]}'
-
-      - name: 仕様レビューを Issue に投稿する
-        if: steps.state.outputs.review_spec == 'true'
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          OUTPUT: ${{ steps.spec_reviewer.outputs.structured_output }}
-          ISSUE: ${{ steps.state.outputs.issue }}
-          IMPLEMENT: ${{ steps.state.outputs.implement }}
-        run: |
-          if [ "$(echo "$OUTPUT" | jq '.blocking | length')" != "0" ]; then
-            echo "$OUTPUT" | jq -r '"## 仕様レビュー\n\n仕様を直してから、もう一度ラベルを付けてください。\n\n" + (.blocking | map("- " + .) | join("\n"))' \
-              | gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file -
-          elif [ "$IMPLEMENT" != "true" ]; then
-            gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "## 仕様レビュー"$'\n\n'"指摘はありません。"
-          fi
-
-      - name: 実装に進むかを決める
-        id: decide
-        env:
-          OUTPUT: ${{ steps.spec_reviewer.outputs.structured_output }}
-          REVIEW_SPEC: ${{ steps.state.outputs.review_spec }}
-          IMPLEMENT: ${{ steps.state.outputs.implement }}
-        run: |
-          blocking=0
-          if [ "$REVIEW_SPEC" = "true" ]; then
-            blocking=$(echo "$OUTPUT" | jq '.blocking | length')
-          fi
-          if [ "$IMPLEMENT" = "true" ] && [ "$blocking" = "0" ]; then
-            echo "proceed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "proceed=false" >> "$GITHUB_OUTPUT"
-          fi
-
-  round:
-    needs: spec
-    if: needs.spec.outputs.proceed == 'true'
+  code:
+    needs: start
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions: {}
     env:
-      ISSUE: ${{ needs.spec.outputs.issue }}
-      BRANCH: ${{ needs.spec.outputs.branch }}
-      ROUND: ${{ needs.spec.outputs.round }}
-      FROM_DEFAULT_BRANCH: ${{ needs.spec.outputs.from_default_branch }}
+      ISSUE: ${{ needs.start.outputs.issue }}
+      BRANCH: ${{ needs.start.outputs.branch }}
+      ROUND: ${{ needs.start.outputs.round }}
+      FROM_DEFAULT_BRANCH: ${{ needs.start.outputs.from_default_branch }}
     steps:
       - name: ループの App のトークンを作る
         id: app-token
@@ -228,8 +167,8 @@ jobs:
 
             .github/prompts/coder.md の手順に従って作業してください。
 
-            仕様 (${{ needs.spec.outputs.kind }}):
-            ${{ needs.spec.outputs.body }}
+            仕様 (${{ needs.start.outputs.kind }}):
+            ${{ needs.start.outputs.body }}
 
             指摘:
             ${{ steps.feedback.outputs.text || '(なし。新しく実装してください)' }}
@@ -248,24 +187,6 @@ jobs:
           echo "$OUTPUT" | jq -r '"## 実装を止めました\n\n" + (.question // .summary)' \
             | gh issue comment "$ISSUE" --body-file -
           exit 1
-
-      - name: チェック
-        id: checks
-        run: |
-          : > "$RUNNER_TEMP/checks.md"
-          for script in build typecheck lint format:check test; do
-            if pnpm run "$script" > "$RUNNER_TEMP/$script.log" 2>&1; then
-              echo "- $script: 成功" >> "$RUNNER_TEMP/checks.md"
-            else
-              echo "- $script: 失敗" >> "$RUNNER_TEMP/checks.md"
-              tail -n 40 "$RUNNER_TEMP/$script.log" | sed 's/^/    /' >> "$RUNNER_TEMP/checks.md"
-            fi
-          done
-          {
-            echo 'result<<__CHECKS__'
-            cat "$RUNNER_TEMP/checks.md"
-            echo '__CHECKS__'
-          } >> "$GITHUB_OUTPUT"
 
       # App のトークンは1時間で切れるので、コーディング担当のあとで作り直す
       - name: ループの App のトークンを作り直す
@@ -310,62 +231,7 @@ jobs:
             --body-file "$RUNNER_TEMP/body.md" --label "$WORKING_LABEL"
           echo "number=$(gh pr view "$BRANCH" --json number --jq .number)" >> "$GITHUB_OUTPUT"
 
-      - name: レビュー担当
-        id: reviewer
-        uses: anthropics/claude-code-action@v1
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          github_token: ${{ steps.late-token.outputs.token }}
-          allowed_bots: ${{ steps.late-token.outputs.app-slug }}
-          prompt: |
-            REPO: ${{ github.repository }}
-            PR: ${{ steps.pr.outputs.number }}
-            ISSUE: ${{ env.ISSUE }}
-            ROUND: ${{ env.ROUND }} / ${{ env.MAX_ROUNDS }}
-
-            .github/prompts/reviewer.md の手順に従ってレビューしてください。
-
-            仕様 (${{ needs.spec.outputs.kind }}):
-            ${{ needs.spec.outputs.body }}
-
-            この周の前にあった指摘:
-            ${{ steps.feedback.outputs.text || '(なし)' }}
-
-            チェックの結果:
-            ${{ steps.checks.outputs.result }}
-          claude_args: |
-            --model claude-sonnet-5-5
-            --max-turns 30
-            --allowedTools "Read,Glob,Grep,Bash(gh pr view:*),Bash(gh pr diff:*)"
-            --json-schema '{"type":"object","properties":{"verdict":{"enum":["PASS","FIX","SPEC"]},"body":{"type":"string"},"comments":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"line":{"type":"integer"},"body":{"type":"string"}},"required":["path","line","body"]}}},"required":["verdict","body","comments"]}'
-
-      - name: レビューを PR に投稿する
+      - name: レビューを起動する
         env:
           GH_TOKEN: ${{ steps.late-token.outputs.token }}
-          OUTPUT: ${{ steps.reviewer.outputs.structured_output }}
-          PR: ${{ steps.pr.outputs.number }}
-        run: |
-          echo "$OUTPUT" | jq --arg round "$ROUND/$MAX_ROUNDS" '{
-            event: "COMMENT",
-            body: "## 一次レビュー (\($round)): \(.verdict)\n\n\(.body)",
-            comments: [.comments[] | {path, line, side: "RIGHT", body}]
-          }' > "$RUNNER_TEMP/review.json"
-          if ! gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" --input "$RUNNER_TEMP/review.json"; then
-            # 差分にない行を指すとインラインコメントは 422 になるので、本文にまとめて投稿し直す
-            jq '.body += "\n\n### 行への指摘\n" + ([.comments[] | "- \(.path):\(.line) \(.body)"] | join("\n")) | .comments = []' \
-              "$RUNNER_TEMP/review.json" | gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" --input -
-          fi
-
-      - name: 次へ進む
-        env:
-          GH_TOKEN: ${{ steps.late-token.outputs.token }}
-          OUTPUT: ${{ steps.reviewer.outputs.structured_output }}
-          PR: ${{ steps.pr.outputs.number }}
-        run: |
-          VERDICT=$(echo "$OUTPUT" | jq -r '.verdict')
-          if [ "$VERDICT" = "FIX" ] && [ "$ROUND" -lt "$MAX_ROUNDS" ]; then
-            gh workflow run claude-loop.yml -f issue="$ISSUE" -f branch="$BRANCH" -f round="$((ROUND + 1))"
-            exit 0
-          fi
-          gh pr edit "$PR" --remove-label "$WORKING_LABEL" --add-reviewer "$HUMAN_REVIEWER"
-          gh pr comment "$PR" --body "一次レビューを終えました（判定: $VERDICT、$ROUND 周）。続きを回すときは、この PR に \`$LABEL\` ラベルを付けてください。"
+        run: gh workflow run claude-review.yml -f issue="$ISSUE" -f branch="$BRANCH" -f round="$ROUND"

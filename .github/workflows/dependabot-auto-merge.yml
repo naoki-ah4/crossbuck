@@ -1,0 +1,96 @@
+# Dependabot の PR のうち、patch は自動マージし、minor は Claude がレビューして PASS ならマージする
+# マージは auto-merge で行うので、main のブランチ保護で CI (check) を必須にしておくこと
+# pull_request_target で動くので、PR のコードはチェックアウトしない
+name: Dependabot Auto Merge
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  metadata:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      update_type: ${{ steps.metadata.outputs.update-type }}
+    steps:
+      - id: metadata
+        uses: dependabot/fetch-metadata@v3
+        with:
+          github-token: ${{ github.token }}
+
+  patch:
+    needs: metadata
+    if: needs.metadata.outputs.update_type == 'version-update:semver-patch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: auto-merge を有効にする
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --auto --squash "$PR_URL"
+
+  minor:
+    needs: metadata
+    if: needs.metadata.outputs.update_type == 'version-update:semver-minor'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: 依存関係レビュー担当
+        id: reviewer
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          allowed_bots: dependabot
+          restrict_untrusted_prs: "false"
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR: ${{ github.event.pull_request.number }}
+
+            .github/prompts/dependency-reviewer.md の手順に従ってレビューしてください。
+          claude_args: |
+            --model claude-sonnet-5-5
+            --max-turns 40
+            --allowedTools "Read,Glob,Grep,WebFetch,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh release view:*),Bash(gh release list:*),Bash(npm view:*),Bash(npm diff:*),Bash(head:*),Bash(tail:*),Bash(grep:*),Bash(wc:*),Bash(jq:*)"
+            --json-schema '{"type":"object","properties":{"verdict":{"enum":["PASS","FAIL"]},"body":{"type":"string"}},"required":["verdict","body"]}'
+
+      - name: レビューを PR に投稿する
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTPUT: ${{ steps.reviewer.outputs.structured_output }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          echo "$OUTPUT" | jq -r '"## 依存関係レビュー: \(.verdict)\n\n\(.body)"' \
+            | gh pr comment "$PR_URL" --body-file -
+
+      - name: PASS なら auto-merge を有効にする
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTPUT: ${{ steps.reviewer.outputs.structured_output }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          if [ "$(echo "$OUTPUT" | jq -r '.verdict')" = "PASS" ]; then
+            gh pr merge --auto --squash "$PR_URL"
+          fi

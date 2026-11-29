@@ -85,6 +85,8 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ steps.app-token.outputs.token }}
           allowed_bots: ${{ steps.app-token.outputs.app-slug }}
+          # PR の作者がボットだと pnpm が禁止され、ロックファイルを作り直せない。同じリポジトリのブランチに限っている
+          restrict_untrusted_prs: "false"
           prompt: |
             REPO: ${{ github.repository }}
             PR: ${{ env.PR }}

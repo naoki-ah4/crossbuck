@@ -1,10 +1,21 @@
 # インストール
 
-## create-crossbuckで作る(実装予定)
+## create-crossbuckで作る
 
 ```sh
 npm create crossbuck@latest my-app
 ```
+
+テンプレートはGitHubの `main` ブランチにある [`examples/`](https://github.com/naoki-ah4/crossbuck/tree/main/examples) から取得します。省略すると `examples/basic-node` を使います。`my-app` は空のディレクトリか、まだないディレクトリを指定してください。
+
+`--template` で別のテンプレートを選べます。`./`、`../`、`/` で始まる値はローカルのディレクトリとして扱います。
+
+```sh
+npm create crossbuck@latest my-app -- --template playground
+npm create crossbuck@latest my-app -- --template ./path/to/template
+```
+
+作られた `package.json` の `name` はディレクトリ名になり、`crossbuck` の依存は `create-crossbuck` と同じバージョンの `^` 指定になります。
 
 ## 手動で用意する
 

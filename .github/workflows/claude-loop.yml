@@ -219,6 +219,8 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ steps.app-token.outputs.token }}
           allowed_bots: ${{ steps.app-token.outputs.app-slug }}
+          # 起動できるのは書き込み権限のある人と同じリポジトリのブランチだけなので、中では権限を絞らない
+          restrict_untrusted_prs: "false"
           prompt: |
             REPO: ${{ github.repository }}
             ISSUE: ${{ env.ISSUE }}
@@ -233,7 +235,8 @@ jobs:
             ${{ steps.feedback.outputs.text || '(なし。新しく実装してください)' }}
           claude_args: |
             --max-turns 80
-            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(pnpm:*),Bash(git status:*),Bash(git diff:*),Bash(gh pr view:*)"
+            --permission-mode bypassPermissions
+            --disallowedTools "Bash(git push:*),Bash(gh pr merge:*)"
             --json-schema '{"type":"object","properties":{"status":{"enum":["implemented","blocked"]},"summary":{"type":"string"},"pr_title":{"type":"string"},"pr_body":{"type":"string"},"question":{"type":"string"}},"required":["status","summary","pr_title","pr_body"]}'
 
       - name: 仕様で止まったら Issue に質問して終わる

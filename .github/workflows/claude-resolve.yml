@@ -85,7 +85,7 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ steps.app-token.outputs.token }}
           allowed_bots: ${{ steps.app-token.outputs.app-slug }}
-          # PR の作者がボットだと pnpm が禁止され、ロックファイルを作り直せない。同じリポジトリのブランチに限っている
+          # 起動できるのは書き込み権限のある人と同じリポジトリのブランチだけなので、中では権限を絞らない
           restrict_untrusted_prs: "false"
           prompt: |
             REPO: ${{ github.repository }}
@@ -97,7 +97,8 @@ jobs:
             コンフリクトがないときは、取り込んだ結果のチェックだけを行ってください。
           claude_args: |
             --max-turns 80
-            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(pnpm:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git checkout --theirs:*),Bash(git checkout --ours:*),Bash(git add:*),Bash(gh pr view:*),Bash(gh issue view:*)"
+            --permission-mode bypassPermissions
+            --disallowedTools "Bash(git push:*),Bash(gh pr merge:*)"
             --json-schema '{"type":"object","properties":{"confident":{"type":"boolean"},"summary":{"type":"string"}},"required":["confident","summary"]}'
 
       - name: 衝突が残っていないか確かめる

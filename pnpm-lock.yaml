@@ -352,6 +352,15 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@24.19.2)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(vite@8.3.8(@types/node@24.19.2)(jiti@2.7.0))
 
+  tools/template-check:
+    devDependencies:
+      '@types/node':
+        specifier: ^24.19.2
+        version: 24.19.2
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
 packages:
 
   '@actions/core@3.0.1':

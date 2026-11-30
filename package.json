@@ -6,6 +6,7 @@
     "build": "pnpm -r --filter \"./packages/**\" run build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
+    "check:template": "node tools/template-check/check.ts",
     "lint": "eslint .",
     "format": "oxfmt",
     "format:check": "oxfmt --check",

@@ -26,5 +26,5 @@
 - `status`: 実装できたら `implemented`。仕様が矛盾していて判断できないときは、実装を止めて `blocked`
 - `summary`: 何をしたかを1行で。コミットメッセージに使われる
 - `pr_title`: PR のタイトル。この PR 全体の変更内容を、仕様の目的が伝わるように1行で。直したあとも、PR 全体を表すものにする
-- `pr_body`: PR の本文。`.github/pull_request_template.md` の節に沿って書き、コメントは消す。`Closes #` には Issue 番号を入れる。PR がすでにあるときは `gh pr view` で今の本文を読み、この周の変更を足した全体を返す。「自分で判断したこと」には、仕様に書かれていなかった判断と、仕様から外れた点をすべて書く
+- `pr_body`: PR の本文。`.github/pull_request_template.md` の節に沿って書き、コメントは消す。`Closes #` には Issue 番号を入れる。PR がすでにあるときは `gh pr view --json body` で今の本文を読み、この周の変更を足した全体を返す。「自分で判断したこと」には、仕様に書かれていなかった判断と、仕様から外れた点をすべて書く
 - `question`: `blocked` のとき、Issue に投稿する質問

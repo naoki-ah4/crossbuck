@@ -1,3 +1,4 @@
+# claude:write-spec: Issue の本文とコメントを、仕様の形にまとめてコメントする
 # claude:spec-review: 仕様レビューをする
 # claude:implement: 仕様レビューのあと実装し、claude:review・claude:auto・claude:round-1 を付けた PR を作る
 name: Claude Issue
@@ -57,6 +58,27 @@ jobs:
           jq -r .pr_body <<< "$RESULT" > "$RUNNER_TEMP/body.md"
           gh pr create --head "$BRANCH" --title "$(jq -r .pr_title <<< "$RESULT")" --body-file "$RUNNER_TEMP/body.md" \
             --label claude:review --label claude:auto --label claude:round-1
+
+      - if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh issue edit "$ISSUE" --repo "$GITHUB_REPOSITORY" --remove-label "$LABEL"
+
+  write-spec:
+    if: github.event.label.name == 'claude:write-spec'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency: claude-issue-${{ github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/claude
+        with:
+          prompt: spec-writer.md
+          context: "ISSUE: ${{ env.ISSUE }}"
+          schema: '{"type":"object","properties":{"ok":{"type":"boolean"}},"required":["ok"]}'
 
       - if: always()
         env:

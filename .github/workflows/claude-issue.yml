@@ -1,0 +1,64 @@
+# claude:spec-review: 仕様レビューをする
+# claude:implement: 仕様レビューのあと実装し、claude:review・claude:auto・claude:round-1 を付けた PR を作る
+name: Claude Issue
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: read
+  issues: write
+
+env:
+  LOOP_APP_CLIENT_ID: ${{ vars.LOOP_APP_CLIENT_ID }}
+  LOOP_APP_PRIVATE_KEY: ${{ secrets.LOOP_APP_PRIVATE_KEY }}
+  CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+  ISSUE: ${{ github.event.issue.number }}
+  LABEL: ${{ github.event.label.name }}
+  BRANCH: claude/issue-${{ github.event.issue.number }}
+
+jobs:
+  run:
+    if: github.event.label.name == 'claude:spec-review' || github.event.label.name == 'claude:implement'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    concurrency: claude-issue-${{ github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - id: spec
+        uses: ./.github/actions/claude
+        with:
+          prompt: spec-reviewer.md
+          context: "ISSUE: ${{ env.ISSUE }}"
+          schema: '{"type":"object","properties":{"ok":{"type":"boolean"}},"required":["ok"]}'
+
+      - if: env.LABEL == 'claude:implement' && fromJSON(steps.spec.outputs.result).ok
+        run: git switch -C "$BRANCH"
+
+      - id: coder
+        if: env.LABEL == 'claude:implement' && fromJSON(steps.spec.outputs.result).ok
+        uses: ./.github/actions/claude
+        with:
+          prompt: coder.md
+          context: "ISSUE: ${{ env.ISSUE }}"
+          schema: '{"type":"object","properties":{"status":{"enum":["implemented","blocked"]},"pr_title":{"type":"string"},"pr_body":{"type":"string"}},"required":["status","pr_title","pr_body"]}'
+
+      - if: steps.coder.outputs.result && fromJSON(steps.coder.outputs.result).status == 'implemented'
+        env:
+          GH_TOKEN: ${{ steps.coder.outputs.token }}
+          RESULT: ${{ steps.coder.outputs.result }}
+        run: |
+          gh pr close "$BRANCH" 2> /dev/null || true
+          git push --force origin "$BRANCH"
+          jq -r .pr_body <<< "$RESULT" > "$RUNNER_TEMP/body.md"
+          gh pr create --head "$BRANCH" --title "$(jq -r .pr_title <<< "$RESULT")" --body-file "$RUNNER_TEMP/body.md" \
+            --label claude:review --label claude:auto --label claude:round-1
+
+      - if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh issue edit "$ISSUE" --repo "$GITHUB_REPOSITORY" --remove-label "$LABEL"

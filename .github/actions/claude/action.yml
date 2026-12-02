@@ -1,0 +1,81 @@
+name: Claude
+description: 依存を入れ、.github/prompts の手順で Claude を動かし、push できるようにする
+
+inputs:
+  prompt:
+    description: .github/prompts の下のファイル名
+    required: true
+  context:
+    description: プロンプトの前に置く情報
+    required: true
+  schema:
+    description: 返す内容の JSON Schema
+    required: true
+  model:
+    description: 使うモデル
+    default: claude-opus-5-5
+
+outputs:
+  result:
+    description: Claude が返した内容
+    value: ${{ steps.claude.outputs.structured_output }}
+  token:
+    description: Claude のあとで作り直した App のトークン
+    value: ${{ steps.late-token.outputs.token }}
+
+runs:
+  using: composite
+  steps:
+    - id: token
+      uses: actions/create-github-app-token@v3
+      with:
+        client-id: ${{ env.LOOP_APP_CLIENT_ID }}
+        private-key: ${{ env.LOOP_APP_PRIVATE_KEY }}
+
+    - uses: pnpm/action-setup@v6
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        cache: pnpm
+    - shell: bash
+      run: pnpm install --frozen-lockfile
+      env:
+        HUSKY: 0
+
+    - shell: bash
+      run: |
+        git config user.name "claude[bot]"
+        git config user.email "claude[bot]@users.noreply.github.com"
+
+    - id: claude
+      uses: anthropics/claude-code-action@v1
+      env:
+        HUSKY: 0
+      with:
+        claude_code_oauth_token: ${{ env.CLAUDE_CODE_OAUTH_TOKEN }}
+        github_token: ${{ steps.token.outputs.token }}
+        allowed_bots: "*"
+        restrict_untrusted_prs: "false"
+        prompt: |
+          REPO: ${{ github.repository }}
+          ${{ inputs.context }}
+
+          `.github/prompts/${{ inputs.prompt }}` の手順に従ってください。
+        claude_args: |
+          --model ${{ inputs.model }}
+          --max-turns 100
+          --permission-mode bypassPermissions
+          --disallowedTools "Bash(git push:*),Bash(gh pr merge:*)"
+          --json-schema '${{ inputs.schema }}'
+
+    # App のトークンは1時間で切れるので、Claude のあとで作り直す
+    - id: late-token
+      uses: actions/create-github-app-token@v3
+      with:
+        client-id: ${{ env.LOOP_APP_CLIENT_ID }}
+        private-key: ${{ env.LOOP_APP_PRIVATE_KEY }}
+
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ steps.late-token.outputs.token }}
+      run: git remote set-url origin "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"

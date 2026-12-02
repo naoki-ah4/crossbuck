@@ -111,6 +111,14 @@ jobs:
           permission-pull-requests: write
           permission-actions: write
 
+      # 作業ブランチが書き換えたスクリプトではなく、main のものを動かす
+      - uses: actions/checkout@v7
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - run: cp -r .github/scripts "$RUNNER_TEMP/loop-scripts"
+
       - uses: actions/checkout@v7
         with:
           token: ${{ steps.app-token.outputs.token }}
@@ -128,7 +136,7 @@ jobs:
         with:
           github-token: ${{ steps.app-token.outputs.token }}
           script: |
-            const { default: run } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/round/close-previous-attempts.ts`);
+            const { default: run } = await import(`${process.env.RUNNER_TEMP}/loop-scripts/round/close-previous-attempts.ts`);
             await run({ github, context, core });
 
       - uses: pnpm/action-setup@v6
@@ -148,7 +156,7 @@ jobs:
         with:
           github-token: ${{ steps.app-token.outputs.token }}
           script: |
-            const { default: run } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/round/collect-feedback.ts`);
+            const { default: run } = await import(`${process.env.RUNNER_TEMP}/loop-scripts/round/collect-feedback.ts`);
             await run({ github, context, core });
 
       - name: コーディング担当

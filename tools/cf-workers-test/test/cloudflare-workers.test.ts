@@ -2,11 +2,10 @@ import { readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { createBuilder } from "vite";
 import { unstable_startWorker } from "wrangler";
-import { runBuild } from "../../src/build.js";
-import { parseHtml } from "../helpers/html.js";
 
-const root = fileURLToPath(new URL("../fixtures/cloudflare-workers", import.meta.url));
+const root = fileURLToPath(new URL("../app", import.meta.url));
 
 type Worker = Awaited<ReturnType<typeof unstable_startWorker>>;
 
@@ -19,6 +18,16 @@ afterEach(async () => {
     ["dist", ".wrangler"].map((directory) => rm(path.join(root, directory), { recursive: true, force: true })),
   );
 });
+
+const build = async () => {
+  const builder = await createBuilder({ root });
+  const { client, ssr } = builder.environments;
+  if (!client || !ssr) {
+    throw new Error("Vite's client and ssr environments were not found");
+  }
+  await builder.build(client);
+  await builder.build(ssr);
+};
 
 const startWorker = async (config: string): Promise<Worker> => {
   const worker = await unstable_startWorker({
@@ -46,7 +55,7 @@ const firstClientAsset = async () => {
 const expectWorkerServesApp = async (worker: Worker) => {
   const page = await request(worker, "/");
   expect(page.status).toBe(200);
-  expect(parseHtml(page.body).querySelector("h1")?.textContent).toBe("home");
+  expect(page.body).toContain("<h1>home</h1>");
   const asset = await firstClientAsset();
   const assetResponse = await request(worker, `/assets/${asset}`);
   expect(assetResponse.status).toBe(200);
@@ -55,13 +64,13 @@ const expectWorkerServesApp = async (worker: Worker) => {
 
 describe("Cloudflare Workers", () => {
   test("server/index.jsをwranglerのmainに渡すと、workerdでページとdist/clientのファイルを返す", async () => {
-    await runBuild({ root });
+    await build();
     await expectWorkerServesApp(await startWorker("wrangler.json"));
   });
 
   test("@cloudflare/vite-pluginと組み合わせてビルドすると、workerdでページとdist/clientのファイルを返す", async () => {
     vi.stubEnv("FIXTURE_CLOUDFLARE_PLUGIN", "true");
-    await runBuild({ root });
+    await build();
     await expectWorkerServesApp(await startWorker("dist/server/wrangler.json"));
   });
 });

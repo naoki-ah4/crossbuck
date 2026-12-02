@@ -2,14 +2,15 @@
 
 最初のページを表示し、ページを足して行き来し、本番として動かすまでを順に進めます。
 
-## 1. プロジェクトを作る(実装予定)
+## 1. プロジェクトを作る
 
 ```sh
 npm create crossbuck@latest my-app
 cd my-app
+npm install
 ```
 
-`create-crossbuck` が、動くのに必要なファイルと最初のページ `pages/index.tsx` を作ります。手で用意するときは、[installation.md](./installation.md) の手順で進めてください。
+`create-crossbuck` が、動くのに必要なファイルと最初のページ `pages/index.tsx` を作ります。依存パッケージは入れないので、`npm install` で入れます。手で用意するときは、[installation.md](./installation.md) の手順で進めてください。
 
 ## 2. 開発サーバーを起動する
 

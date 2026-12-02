@@ -46,6 +46,27 @@ jobs:
           permission-pull-requests: write
           permission-actions: write
 
+      # 作業ブランチが書き換えたスクリプトとプロンプトではなく、main のものを使う
+      - uses: actions/checkout@v7
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: ループのスクリプトとプロンプトを main から取る
+        id: loop
+        run: |
+          cp -r .github/scripts "$RUNNER_TEMP/loop-scripts"
+          {
+            echo 'acceptance_reviewer<<__PROMPT__'
+            cat .github/prompts/acceptance-reviewer.md
+            echo '__PROMPT__'
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo 'code_reviewer<<__PROMPT__'
+            cat .github/prompts/code-reviewer.md
+            echo '__PROMPT__'
+          } >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v7
         with:
           token: ${{ steps.app-token.outputs.token }}
@@ -69,7 +90,7 @@ jobs:
         with:
           github-token: ${{ steps.app-token.outputs.token }}
           script: |
-            const { default: run } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/spec/extract-spec.ts`);
+            const { default: run } = await import(`${process.env.RUNNER_TEMP}/loop-scripts/spec/extract-spec.ts`);
             await run({ github, context, core });
 
       - name: レビューとコメントを集める
@@ -80,7 +101,7 @@ jobs:
         with:
           github-token: ${{ steps.app-token.outputs.token }}
           script: |
-            const { default: run } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/round/collect-feedback.ts`);
+            const { default: run } = await import(`${process.env.RUNNER_TEMP}/loop-scripts/round/collect-feedback.ts`);
             await run({ github, context, core });
 
       - name: チェック
@@ -114,7 +135,9 @@ jobs:
             ISSUE: ${{ env.ISSUE }}
             ROUND: ${{ env.ROUND }} / ${{ env.MAX_ROUNDS }}
 
-            .github/prompts/acceptance-reviewer.md の手順に従ってレビューしてください。
+            次の手順に従ってレビューしてください。
+
+            ${{ steps.loop.outputs.acceptance_reviewer }}
 
             仕様 (${{ steps.spec.outputs.kind }}):
             ${{ steps.spec.outputs.body }}
@@ -143,7 +166,9 @@ jobs:
             ISSUE: ${{ env.ISSUE }}
             ROUND: ${{ env.ROUND }} / ${{ env.MAX_ROUNDS }}
 
-            .github/prompts/code-reviewer.md の手順に従ってレビューしてください。
+            次の手順に従ってレビューしてください。
+
+            ${{ steps.loop.outputs.code_reviewer }}
 
             仕様 (${{ steps.spec.outputs.kind }}):
             ${{ steps.spec.outputs.body }}

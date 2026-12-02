@@ -40,6 +40,21 @@ jobs:
           permission-issues: write
           permission-pull-requests: write
 
+      # 作業ブランチが書き換えたプロンプトではなく、main のものを使う
+      - uses: actions/checkout@v7
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          ref: ${{ env.DEFAULT_BRANCH }}
+          persist-credentials: false
+      - name: ループのプロンプトを main から取る
+        id: loop
+        run: |
+          {
+            echo 'conflict_resolver<<__PROMPT__'
+            cat .github/prompts/conflict-resolver.md
+            echo '__PROMPT__'
+          } >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v7
         with:
           token: ${{ steps.app-token.outputs.token }}
@@ -93,7 +108,10 @@ jobs:
             デフォルトブランチ: ${{ env.DEFAULT_BRANCH }}
             コンフリクト: ${{ steps.merge.outputs.conflicted }}
 
-            .github/prompts/conflict-resolver.md の手順に従って作業してください。
+            次の手順に従って作業してください。
+
+            ${{ steps.loop.outputs.conflict_resolver }}
+
             コンフリクトがないときは、取り込んだ結果のチェックだけを行ってください。
           claude_args: |
             --max-turns 80

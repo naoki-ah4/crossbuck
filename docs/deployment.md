@@ -47,3 +47,7 @@ node dist/server/node.js --port 3000
 bun run build
 bun dist/server/index.js
 ```
+
+## Cloudflare Workers
+
+`server/index.js` を Workers のエントリーポイントにし、`client/` を Workers Static Assets で配信します。`serveClient` は `false` にします。設定は [Cloudflare Workers](./cf-workers.md) を読んでください。

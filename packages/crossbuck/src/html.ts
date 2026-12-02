@@ -1,5 +1,5 @@
 import { createElement } from "react";
-import { renderToReadableStream } from "react-dom/server";
+import { renderToReadableStream } from "react-dom/server.edge";
 import { clientEntryTags } from "virtual:crossbuck/document";
 import { navigationHeader, pageDataElementId, rootElementId, type PageData } from "./page-module.js";
 import type { RenderResult } from "./render.js";

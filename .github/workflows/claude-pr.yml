@@ -1,0 +1,148 @@
+# claude:review: レビューする。claude:auto があり FIX なら claude:fix を付ける
+# claude:fix: レビューの指摘を直して push し、claude:round-N を1つ進めて claude:review を付ける
+# claude:resolve: デフォルトブランチを取り込む。claude:automerge があり確信があれば auto-merge を有効にする
+# claude:auto のループは claude:round-N が MAX_ROUNDS に達するか FIX 以外で止まり、人に渡す
+name: Claude PR
+
+on:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+env:
+  LOOP_APP_CLIENT_ID: ${{ vars.LOOP_APP_CLIENT_ID }}
+  LOOP_APP_PRIVATE_KEY: ${{ secrets.LOOP_APP_PRIVATE_KEY }}
+  CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+  PR: ${{ github.event.pull_request.number }}
+  BRANCH: ${{ github.event.pull_request.head.ref }}
+  LABEL: ${{ github.event.label.name }}
+  MAX_ROUNDS: 3
+  HUMAN_REVIEWER: naoki-ah4
+
+jobs:
+  review:
+    if: github.event.label.name == 'claude:review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    concurrency: claude-pr-${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.BRANCH }}
+          persist-credentials: false
+
+      - id: acceptance
+        uses: ./.github/actions/claude
+        with:
+          prompt: acceptance-reviewer.md
+          context: "PR: ${{ env.PR }}"
+          model: claude-sonnet-5-5
+          schema: '{"type":"object","properties":{"verdict":{"enum":["PASS","FIX","SPEC"]}},"required":["verdict"]}'
+
+      - id: code
+        uses: ./.github/actions/claude
+        with:
+          prompt: code-reviewer.md
+          context: "PR: ${{ env.PR }}"
+          schema: '{"type":"object","properties":{"verdict":{"enum":["PASS","FIX","SPEC"]}},"required":["verdict"]}'
+
+      - env:
+          GH_TOKEN: ${{ steps.code.outputs.token }}
+          VERDICTS: ${{ fromJSON(steps.acceptance.outputs.result).verdict }} ${{ fromJSON(steps.code.outputs.result).verdict }}
+        run: |
+          labels=$(gh pr view "$PR" --json labels --jq '.labels[].name')
+          grep -qx claude:auto <<< "$labels" || exit 0
+          round=$(sed -n 's/^claude:round-//p' <<< "$labels")
+          if [[ "$VERDICTS" == *FIX* && "$VERDICTS" != *SPEC* && "${round:-1}" -lt "$MAX_ROUNDS" ]]; then
+            gh pr edit "$PR" --add-label claude:fix
+          else
+            gh pr edit "$PR" --remove-label claude:auto --add-reviewer "$HUMAN_REVIEWER"
+          fi
+
+      - if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --remove-label "$LABEL"
+
+  fix:
+    if: github.event.label.name == 'claude:fix'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    concurrency: claude-pr-${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.BRANCH }}
+          persist-credentials: false
+
+      - id: coder
+        uses: ./.github/actions/claude
+        with:
+          prompt: coder.md
+          context: "PR: ${{ env.PR }}"
+          schema: '{"type":"object","properties":{"status":{"enum":["implemented","blocked"]},"pr_title":{"type":"string"},"pr_body":{"type":"string"}},"required":["status","pr_title","pr_body"]}'
+
+      - env:
+          GH_TOKEN: ${{ steps.coder.outputs.token }}
+          RESULT: ${{ steps.coder.outputs.result }}
+        run: |
+          if [ "$(jq -r .status <<< "$RESULT")" = blocked ]; then
+            gh pr edit "$PR" --remove-label claude:auto
+            exit 0
+          fi
+          git push origin "HEAD:$BRANCH"
+          jq -r .pr_body <<< "$RESULT" > "$RUNNER_TEMP/body.md"
+          gh pr edit "$PR" --title "$(jq -r .pr_title <<< "$RESULT")" --body-file "$RUNNER_TEMP/body.md"
+          round=$(gh pr view "$PR" --json labels --jq '.labels[].name' | sed -n 's/^claude:round-//p')
+          next=$((${round:-1} + 1))
+          gh label create "claude:round-$next" --force --description "Claude のループの周回数"
+          [ -n "$round" ] && gh pr edit "$PR" --remove-label "claude:round-$round"
+          gh pr edit "$PR" --add-label "claude:round-$next" --add-label claude:review
+
+      - if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --remove-label "$LABEL"
+
+  resolve:
+    if: github.event.label.name == 'claude:resolve'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    concurrency: claude-pr-${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.BRANCH }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: resolver
+        uses: ./.github/actions/claude
+        with:
+          prompt: conflict-resolver.md
+          context: |
+            PR: ${{ env.PR }}
+            デフォルトブランチ: ${{ github.event.repository.default_branch }}
+          schema: '{"type":"object","properties":{"confident":{"type":"boolean"}},"required":["confident"]}'
+
+      - env:
+          GH_TOKEN: ${{ steps.resolver.outputs.token }}
+          CONFIDENT: ${{ fromJSON(steps.resolver.outputs.result).confident }}
+        run: |
+          if git grep -nE '^(<<<<<<<|>>>>>>>) ' HEAD; then
+            echo "衝突のマーカーが残っています"
+            exit 1
+          fi
+          git push origin "HEAD:$BRANCH"
+          labels=$(gh pr view "$PR" --json labels --jq '.labels[].name')
+          if [ "$CONFIDENT" = true ] && grep -qx claude:automerge <<< "$labels"; then
+            gh pr merge "$PR" --auto --squash
+          fi
+
+      - if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --remove-label "$LABEL"

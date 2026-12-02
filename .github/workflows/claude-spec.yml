@@ -51,6 +51,7 @@ jobs:
         env:
           ISSUE: ${{ steps.state.outputs.issue }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          LOOP_BOT_LOGIN: ${{ steps.app-token.outputs.app-slug }}[bot]
         with:
           github-token: ${{ steps.app-token.outputs.token }}
           script: |

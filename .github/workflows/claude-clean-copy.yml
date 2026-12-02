@@ -1,0 +1,67 @@
+# Issue に claude-clean-copy を付けると、本文とコメントを仕様の形に清書してコメントする
+# そのコメントは claude-spec の仕様として読まれる
+name: Claude Clean Copy
+
+on:
+  issues:
+    types: [labeled]
+
+jobs:
+  clean-copy:
+    if: github.event.label.name == 'claude-clean-copy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: {}
+    steps:
+      - name: ループの App のトークンを作る
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.LOOP_APP_CLIENT_ID }}
+          private-key: ${{ secrets.LOOP_APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-issues: write
+
+      - uses: actions/checkout@v7
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: 本文とコメントを集める
+        id: collect
+        uses: actions/github-script@v9
+        env:
+          TRIGGER_LABEL: ${{ github.event.label.name }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        with:
+          github-token: ${{ steps.app-token.outputs.token }}
+          script: |
+            const { default: run } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/spec/collect-posts.ts`);
+            await run({ github, context, core });
+
+      - name: 清書担当
+        id: clean_copier
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ steps.app-token.outputs.token }}
+          allowed_bots: ${{ steps.app-token.outputs.app-slug }}
+          prompt: |
+            REPO: ${{ github.repository }}
+
+            .github/prompts/clean-copier.md の手順に従って、投稿を仕様に清書してください。
+
+            投稿:
+            ${{ steps.collect.outputs.posts }}
+          claude_args: |
+            --max-turns 10
+            --allowedTools "Read"
+            --json-schema '{"type":"object","properties":{"kind":{"enum":["task","bug"]},"body":{"type":"string"}},"required":["kind","body"]}'
+
+      - name: 清書をコメントする
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          OUTPUT: ${{ steps.clean_copier.outputs.structured_output }}
+          ISSUE: ${{ steps.collect.outputs.issue }}
+        run: |
+          echo "$OUTPUT" | jq -r '.body' | gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file -

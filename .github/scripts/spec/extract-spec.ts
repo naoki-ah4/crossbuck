@@ -22,8 +22,9 @@ export default async ({ github, context, core }: ScriptArguments): Promise<void>
   const { data: issue } = await github.rest.issues.get(query);
   const comments = await github.paginate(github.rest.issues.listComments, { ...query, per_page: 100 });
 
+  const loopBotLogin = requiredEnv("LOOP_BOT_LOGIN");
   const spec = [issue, ...comments]
-    .filter((post) => trustedAssociations.has(post.author_association ?? ""))
+    .filter((post) => trustedAssociations.has(post.author_association ?? "") || post.user?.login === loopBotLogin)
     .map((post) => removeHtmlComments(post.body))
     .reverse()
     .find((text) => specKindOf(text) !== undefined);

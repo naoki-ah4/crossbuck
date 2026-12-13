@@ -47,14 +47,26 @@ npm install -D vite typescript @types/react @types/react-dom
 
 `crossbuck build` が出力するサーバーのファイルはESモジュールなので、`"type": "module"` が必要です。
 
-### 3. ページの一覧を書く
+### 3. ページの一覧とDocumentを書く
 
-ページと、使うならエラー画面を `import.meta.glob` で読み込むファイルを1つ作ります。ファイルの名前と場所は自由です。
+ページと、使うならエラー画面を `import.meta.glob` で読み込むファイルを1つ作ります。ファイルの名前と場所は自由です。HTMLの `<html>`、`<head>`、`<body>` を描画するDocumentも、ここに書きます。
 
-```ts
-// pages.ts
+```tsx
+// pages.tsx
+import type { DocumentProps } from "crossbuck";
+
 export const root = "/pages";
 export const pages = import.meta.glob("/pages/**/*.tsx");
+
+export const Document = ({ children }: DocumentProps) => (
+  <html lang="en">
+    <head>
+      <meta charSet="utf-8" />
+      <meta name="viewport" content="width=device-width, initial-scale=1" />
+    </head>
+    <body>{children}</body>
+  </html>
+);
 ```
 
 `import.meta.glob` のパターンはこのファイルにだけ書き、サーバーとブラウザのエントリーポイントはここからimportします。パターンには次の制限があります。
@@ -65,16 +77,16 @@ export const pages = import.meta.glob("/pages/**/*.tsx");
 - オプションのうち、`base`、`exhaustive`、`caseSensitive` は使えません
 - `eager: true` は付けません。付けなければページごとに別のファイルに分かれ、ブラウザは開いたページの分だけを読み込みます
 
-ルートパスに対応するディレクトリを `root` に指定してください。
+ルートパスに対応するディレクトリを `root` に指定してください。Documentについては [document.md](./document.md) を読んでください。
 
 ### 4. サーバーのエントリーポイントを書く
 
 ```ts
 // server.ts
 import { createApp } from "crossbuck";
-import { pages, root } from "./pages";
+import { Document, pages, root } from "./pages";
 
-export default createApp(pages, { root });
+export default createApp(pages, { root, document: Document });
 ```
 
 `createApp` はHonoのappを返します。ミドルウェアやほかのルートと組み合わせるときは、[hono.md](./hono.md) を読んでください。
@@ -84,9 +96,9 @@ export default createApp(pages, { root });
 ```ts
 // client.ts
 import { hydrate } from "crossbuck/client";
-import { pages, root } from "./pages";
+import { Document, pages, root } from "./pages";
 
-await hydrate(pages, { root });
+await hydrate(pages, { root, document: Document });
 ```
 
 グローバルなCSSの読み込みや、ブラウザだけで行う初期化もここに書きます。
@@ -103,7 +115,7 @@ import { defineConfig } from "vite";
 export default defineConfig({
   plugins: [
     crossbuck({
-      pages: "./pages.ts",
+      pages: "./pages.tsx",
       server: "./server.ts",
       client: "./client.ts",
     }),
@@ -159,7 +171,7 @@ my-app/
 ├─ package.json
 ├─ tsconfig.json
 ├─ vite.config.ts
-├─ pages.ts
+├─ pages.tsx
 ├─ server.ts
 ├─ client.ts
 └─ pages/

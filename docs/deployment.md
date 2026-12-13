@@ -27,7 +27,7 @@ dist/
 CDNなどで `client/` を配信するときは、`serveClient: false` にします。
 
 ```ts
-crossbuck({ pages: "./pages.ts", server: "./server.ts", client: "./client.ts", serveClient: false });
+crossbuck({ pages: "./pages.tsx", server: "./server.ts", client: "./client.ts", serveClient: false });
 ```
 
 ## Node

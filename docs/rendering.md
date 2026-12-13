@@ -12,7 +12,7 @@ render(Component, props, { layout, status, headers });
 - `status`: レスポンスのステータス。省略すると200
 - `headers`: レスポンスに付けるヘッダー。`Content-Type` を指定しなければ `text/html; charset=utf-8`
 
-`render()` はハンドラから返します。サーバーでHTMLを生成し、ブラウザでハイドレートします。
+`render()` はハンドラから返します。サーバーでHTMLを生成し、ブラウザでハイドレートします。HTMLは `createApp` の `document` で包みます([document.md](./document.md))。
 
 ## レイアウト
 
@@ -54,5 +54,6 @@ export const GET = ({ request }) => render(UserPage, props, { layout: chooseLayo
 
 `<Link>` でページを移ったとき([navigation.md](./navigation.md))、状態は次のように扱います。
 
+- Document: 再マウントせず、遷移先のpropsで描画し直します
 - レイアウト: 移る前と後で同じレイアウトなら、再マウントせず、状態を保ちます。違うレイアウトなら作り直します
 - ページのコンポーネント: 同じコンポーネントでも、URL(パスとクエリ文字列)が変われば再マウントし、状態をリセットします

@@ -11,5 +11,5 @@
     "isolatedModules": true,
     "types": ["vite/client"]
   },
-  "include": ["vite.config.ts", "pages.ts", "server.ts", "client.ts", "pages"]
+  "include": ["vite.config.ts", "pages.tsx", "server.ts", "client.ts", "pages"]
 }

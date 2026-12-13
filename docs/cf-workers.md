@@ -1,0 +1,94 @@
+# Cloudflare Workers
+
+`crossbuck build` が出力する `server/index.js` は Hono のサーバーなので、Workers のエントリーポイントになります。`client/` のファイルは Workers Static Assets で配信するので、`crossbuck()` の `serveClient` を `false` にします。
+
+Workers Static Assets の配信ディレクトリは `dist/client` です。`dist/client/assets` のファイルは `/assets/...` のパスで配信されます。
+
+## @cloudflare/vite-plugin を使う
+
+新しくプロジェクトを作るときは、Workers 向けのテンプレートを使えます。
+
+```sh
+npm create crossbuck@latest my-app -- --template basic-cloudflare-workers
+cd my-app
+npm install
+```
+
+テンプレートでは Worker 名を `package.json` のプロジェクト名から決めます。デプロイ前に既存の Worker と名前が重ならないか確認し、必要なら `wrangler.jsonc` に `name` を指定してからビルドしてください。同じ名前を指定すると既存の Worker が更新されます。
+
+既存のプロジェクトに追加するときは、次のようにインストールします。
+
+```sh
+npm install -D @cloudflare/vite-plugin wrangler
+```
+
+```ts
+// vite.config.ts
+import { cloudflare } from "@cloudflare/vite-plugin";
+import { crossbuck } from "crossbuck/vite";
+import { defineConfig } from "vite";
+
+export default defineConfig(({ command }) => ({
+  plugins: [
+    crossbuck({ pages: "./pages.ts", server: "./server.ts", client: "./client.ts", serveClient: false }),
+    command === "build" && cloudflare({ viteEnvironment: { name: "ssr" } }),
+  ],
+}));
+```
+
+- `viteEnvironment` に `ssr` を指定して、`crossbuck build` がビルドするサーバー向けの環境を Worker にします
+- `cloudflare()` はビルドのときだけ使います。`crossbuck dev` は Node で動きます
+
+`wrangler.jsonc` の `main` には、`crossbuck()` の `server` と同じファイルを書きます。
+
+```jsonc
+// wrangler.jsonc
+{
+  "name": "my-app",
+  "main": "./server.ts",
+  "compatibility_date": "2026-11-01",
+}
+```
+
+`assets` は書きません。プラグインが、`dist/client` を配信ディレクトリにした `dist/server/wrangler.json` を出力し、wrangler はそれを読みます。
+
+```sh
+npm run build
+npx wrangler dev
+npx wrangler deploy
+```
+
+## wrangler に server/index.js を渡す
+
+`@cloudflare/vite-plugin` を使わずに、ビルドの出力をそのまま wrangler に渡すこともできます。
+
+```ts
+// vite.config.ts
+import { crossbuck } from "crossbuck/vite";
+import { defaultServerConditions, defineConfig } from "vite";
+
+export default defineConfig({
+  plugins: [crossbuck({ pages: "./pages.ts", server: "./server.ts", client: "./client.ts", serveClient: false })],
+  environments: { ssr: { resolve: { conditions: ["workerd", ...defaultServerConditions] } } },
+});
+```
+
+サーバー向けのビルドの `resolve.conditions` に `workerd` を足します。足さないと、`react-dom/server` が Node 向けのビルドに解決され、`node:module` の `createRequire` を使うので、workerd で起動できません。`@cloudflare/vite-plugin` を使うときは、プラグインが同じ設定をします。
+
+```jsonc
+// wrangler.jsonc
+{
+  "name": "my-app",
+  "main": "./dist/server/index.js",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./dist/client" },
+}
+```
+
+`build.outDir` を変えたときは、`main` と `assets.directory` もそれに合わせます。
+
+```sh
+npm run build
+npx wrangler dev
+npx wrangler deploy
+```

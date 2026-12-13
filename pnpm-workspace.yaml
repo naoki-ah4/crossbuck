@@ -1,4 +1,8 @@
 packages:
   - packages/*
+  - packages/crossbuck/test/fixtures/cloudflare-workers
   - examples/*
   - tools/*
+allowBuilds:
+  esbuild: true
+  workerd: true

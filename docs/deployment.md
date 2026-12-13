@@ -47,3 +47,7 @@ node dist/server/node.js --port 3000
 bun run build
 bun dist/server/index.js
 ```
+
+## Cloudflare Workers
+
+`client/` を Workers Static Assets で配信し、`serveClient` は `false` にします。設定は、`@cloudflare/vite-plugin` を使うものと、`server/index.js` をそのまま wrangler に渡すものの2通りあります。詳しくは [Cloudflare Workers](./cf-workers.md) を読んでください。

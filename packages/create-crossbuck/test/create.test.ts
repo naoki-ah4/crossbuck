@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import * as v from "valibot";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -88,11 +89,13 @@ describe("createProject", () => {
     await expect(createProject({ directory, template: "nothing", version: "1.0.0" })).rejects.toThrow("nothing");
   });
 
-  it("ローカルのテンプレートを使い、node_modules は写さない", async () => {
+  it("ローカルのテンプレートを使い、node_modules や Workers の生成ファイルは写さない", async () => {
     const root = await makeRoot();
     const template = join(root, "template");
     await mkdir(join(template, "node_modules"), { recursive: true });
+    await mkdir(join(template, ".wrangler"), { recursive: true });
     await writeFile(join(template, "node_modules/x"), "x");
+    await writeFile(join(template, ".wrangler/state"), "state");
     await writeFile(join(template, "package.json"), packageJson);
     await writeFile(join(template, "server.ts"), "server");
     const directory = join(root, "local-app");
@@ -103,6 +106,20 @@ describe("createProject", () => {
     expect((await readPackageJson(directory)).dependencies.crossbuck).toBe("^0.1.0");
     expect((await readPackageJson(directory)).name).toBe("local-app");
     await expect(readFile(join(directory, "node_modules/x"))).rejects.toThrow();
+    await expect(readFile(join(directory, ".wrangler/state"))).rejects.toThrow();
+  });
+
+  it("Cloudflare Workers のテンプレートから、独立したプロジェクトを作る", async () => {
+    const directory = join(await makeRoot(), "cloudflare-app");
+    const template = fileURLToPath(new URL("../../../examples/basic-cloudflare-workers", import.meta.url));
+
+    await createProject({ directory, template, version: "1.2.3" });
+
+    expect((await readPackageJson(directory)).dependencies.crossbuck).toBe("^1.2.3");
+    const workerConfig = await readFile(join(directory, "wrangler.jsonc"), "utf8");
+    expect(workerConfig).toContain('"main"');
+    expect(workerConfig).not.toContain('"name"');
+    expect(await readFile(join(directory, "vite.config.ts"), "utf8")).toContain("cloudflare");
   });
 
   it("空でないディレクトリはエラーにする", async () => {

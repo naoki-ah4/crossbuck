@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -59,6 +59,53 @@ const main = async () => {
     if (!body.includes("Hello, Crossbuck!")) throw new Error("本文に Hello, Crossbuck! がありません");
   } finally {
     server.kill();
+  }
+
+  const workersProject = join(workDirectory, "workers-app");
+  run(
+    "node",
+    [
+      join(root, "packages/create-crossbuck/dist/index.js"),
+      workersProject,
+      "--template",
+      join(root, "examples/basic-cloudflare-workers"),
+    ],
+    workDirectory,
+  );
+  run("npm", ["pkg", "set", "dependencies.crossbuck=file:" + tarball], workersProject);
+  run("npm", ["install"], workersProject);
+  run("npm", ["run", "typecheck"], workersProject);
+  run("npm", ["run", "build"], workersProject);
+  const isNamedWorkersApp = <T>(config: T): boolean =>
+    typeof config === "object" && config !== null && "name" in config && config.name === "workers-app";
+  if (!isNamedWorkersApp(JSON.parse(readFileSync(join(workersProject, "dist/server/wrangler.json"), "utf8")))) {
+    throw new Error("Workers 名がプロジェクト名と異なります");
+  }
+
+  const workersPort = await findFreePort();
+  const worker = spawn(
+    process.execPath,
+    [join(workersProject, "node_modules/wrangler/bin/wrangler.js"), "dev", "--port", String(workersPort)],
+    { cwd: workersProject, stdio: "inherit", env: { ...process.env, WRANGLER_SEND_METRICS: "false" } },
+  );
+  try {
+    const base = `http://localhost:${workersPort}`;
+    const response = await waitForResponse(base + "/");
+    const body = await response.text();
+    if (response.status !== 200 || !body.includes("Hello, Crossbuck!")) {
+      throw new Error("Workers がページを返しませんでした");
+    }
+    const asset = body.match(/src="(\/assets\/[^"]+\.js)"/)?.[1];
+    if (!asset) throw new Error("HTML にクライアントのスクリプトがありません");
+    const assetResponse = await fetch(base + asset);
+    if (
+      assetResponse.status !== 200 ||
+      (await assetResponse.text()) !== readFileSync(join(workersProject, "dist/client", asset), "utf8")
+    ) {
+      throw new Error("Workers がクライアントのファイルを返しませんでした");
+    }
+  } finally {
+    worker.kill();
   }
 };
 

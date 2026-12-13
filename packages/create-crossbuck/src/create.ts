@@ -5,7 +5,7 @@ import { extractTarGz } from "./tar.js";
 
 export const defaultTemplate = "basic-node";
 const archiveUrl = "https://codeload.github.com/naoki-ah4/crossbuck/tar.gz/refs/heads/main";
-const ignoredLocalEntries = new Set(["node_modules", "dist"]);
+const ignoredLocalEntries = new Set(["node_modules", "dist", ".wrangler"]);
 
 export type CreateOptions = {
   directory: string;

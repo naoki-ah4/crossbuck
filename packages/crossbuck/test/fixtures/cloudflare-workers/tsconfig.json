@@ -1,0 +1,7 @@
+{
+  "extends": "../../../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true
+  },
+  "include": ["../../../src/virtual.d.ts", "./**/*.ts", "./**/*.tsx"]
+}

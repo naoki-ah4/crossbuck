@@ -34,7 +34,7 @@ export type PageData = {
   documentProps: object;
 };
 
-const isObject = <T>(value: T): value is T & object => typeof value === "object" && value !== null;
+export const isObject = <T>(value: T): value is T & object => typeof value === "object" && value !== null;
 
 export const parsePageData = <T>(data: T): PageData | undefined => {
   if (typeof data !== "object" || data === null) {

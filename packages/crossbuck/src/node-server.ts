@@ -1,5 +1,5 @@
 import { serve } from "@hono/node-server";
-import app from "virtual:crossbuck/server-output";
+import app from "virtual:crossbuck/server-entry";
 import { resolvePort } from "./resolve-port.js";
 
 const port = resolvePort(process.argv.slice(2), process.env);

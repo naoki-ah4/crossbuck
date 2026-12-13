@@ -10,7 +10,6 @@ const resolvedDocumentModuleId = `\0${documentModuleId}`;
 export const serverEntryModuleId = "virtual:crossbuck/server-entry";
 const resolvedServerEntryModuleId = `\0${serverEntryModuleId}`;
 const nodeEntryModuleId = "virtual:crossbuck/node-entry";
-const serverOutputModuleId = "virtual:crossbuck/server-output";
 const serveClientModuleId = "virtual:crossbuck/serve-client";
 const ownModuleIds = new Map([
   [nodeEntryModuleId, "./node-server.js"],
@@ -137,10 +136,7 @@ export const crossbuck = ({ pages, server, client, serveClient = true }: Crossbu
                 : {},
             build: {
               outDir: state.directories.server,
-              rolldownOptions: {
-                input: { index: serverEntryModuleId, node: nodeEntryModuleId },
-                preserveEntrySignatures: "strict",
-              },
+              rolldownOptions: { input: { index: serverEntryModuleId, node: nodeEntryModuleId } },
             },
           },
         },
@@ -184,9 +180,6 @@ export const crossbuck = ({ pages, server, client, serveClient = true }: Crossbu
       }
       if (id === serverEntryModuleId) {
         return resolvedServerEntryModuleId;
-      }
-      if (id === serverOutputModuleId) {
-        return { id: "./index.js", external: true };
       }
       const ownModule = ownModuleIds.get(id);
       return ownModule ? this.resolve(ownModule, fileURLToPath(import.meta.url)) : undefined;

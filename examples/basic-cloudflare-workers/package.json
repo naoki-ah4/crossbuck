@@ -1,10 +1,13 @@
 {
-  "name": "@crossbuck/cf-workers-test",
+  "name": "basic-cloudflare-workers",
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "dev": "crossbuck dev",
+    "build": "crossbuck build",
+    "preview": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc"
   },
   "dependencies": {
     "crossbuck": "workspace:*",
@@ -14,12 +17,10 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.70.2",
-    "@types/node": "^24.19.2",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
-    "vitest": "^5.1.2",
     "wrangler": "^4.170.0"
   }
 }

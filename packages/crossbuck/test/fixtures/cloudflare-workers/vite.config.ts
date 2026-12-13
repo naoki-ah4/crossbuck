@@ -1,6 +1,9 @@
+import { fileURLToPath } from "node:url";
 import { cloudflare } from "@cloudflare/vite-plugin";
-import { crossbuck } from "crossbuck/vite";
 import { defaultServerConditions, defineConfig } from "vite";
+import { crossbuck } from "../../../src/vite-plugin.js";
+
+const source = (file: string) => fileURLToPath(new URL(`../../../src/${file}`, import.meta.url));
 
 const useCloudflarePlugin = process.env.FIXTURE_CLOUDFLARE_PLUGIN === "true";
 
@@ -9,6 +12,12 @@ export default defineConfig({
     crossbuck({ pages: "./pages.ts", server: "./server.ts", client: "./client.ts", serveClient: false }),
     useCloudflarePlugin && cloudflare({ configPath: "./wrangler.plugin.json", viteEnvironment: { name: "ssr" } }),
   ],
+  resolve: {
+    alias: [
+      { find: /^crossbuck\/client$/, replacement: source("client.ts") },
+      { find: /^crossbuck$/, replacement: source("index.ts") },
+    ],
+  },
   environments: useCloudflarePlugin
     ? {}
     : { ssr: { resolve: { conditions: ["workerd", ...defaultServerConditions] } } },

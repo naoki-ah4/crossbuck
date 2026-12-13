@@ -2,10 +2,10 @@ import { readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { createBuilder } from "vite";
 import { unstable_startWorker } from "wrangler";
+import { runBuild } from "../../src/build.js";
 
-const root = fileURLToPath(new URL("../app", import.meta.url));
+const root = fileURLToPath(new URL("../fixtures/cloudflare-workers", import.meta.url));
 
 type Worker = Awaited<ReturnType<typeof unstable_startWorker>>;
 
@@ -19,15 +19,7 @@ afterEach(async () => {
   );
 });
 
-const build = async () => {
-  const builder = await createBuilder({ root });
-  const { client, ssr } = builder.environments;
-  if (!client || !ssr) {
-    throw new Error("Vite's client and ssr environments were not found");
-  }
-  await builder.build(client);
-  await builder.build(ssr);
-};
+const build = async () => runBuild({ root });
 
 const startWorker = async (config: string): Promise<Worker> => {
   const worker = await unstable_startWorker({

@@ -6,6 +6,18 @@ Workers Static Assets の配信ディレクトリは `dist/client` です。`dis
 
 ## @cloudflare/vite-plugin を使う
 
+新しくプロジェクトを作るときは、Workers 向けのテンプレートを使えます。
+
+```sh
+npm create crossbuck@latest my-app -- --template basic-cloudflare-workers
+cd my-app
+npm install
+```
+
+テンプレートでは Worker 名を `package.json` のプロジェクト名から決めます。デプロイ前に既存の Worker と名前が重ならないか確認し、必要なら `wrangler.jsonc` に `name` を指定してからビルドしてください。同じ名前を指定すると既存の Worker が更新されます。
+
+既存のプロジェクトに追加するときは、次のようにインストールします。
+
 ```sh
 npm install -D @cloudflare/vite-plugin wrangler
 ```

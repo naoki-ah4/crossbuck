@@ -13,7 +13,6 @@
     "prepare": "husky"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.70.2",
     "@crossbuck/eslint-config": "workspace:*",
     "@types/node": "^24.0.0",
     "eslint": "^10.16.0",
@@ -21,8 +20,7 @@
     "jiti": "^2.7.0",
     "lint-staged": "^17.7.0",
     "oxfmt": "^0.82.0",
-    "typescript": "^7.0.2",
-    "wrangler": "^4.170.0"
+    "typescript": "^7.0.2"
   },
   "packageManager": "pnpm@12.6.0"
 }

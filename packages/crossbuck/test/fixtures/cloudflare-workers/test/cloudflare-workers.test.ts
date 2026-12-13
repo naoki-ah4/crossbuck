@@ -3,9 +3,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { unstable_startWorker } from "wrangler";
-import { runBuild } from "../../src/build.js";
+import { runBuild } from "../../../../src/build.js";
 
-const root = fileURLToPath(new URL("../fixtures/cloudflare-workers", import.meta.url));
+const root = fileURLToPath(new URL("..", import.meta.url));
 
 type Worker = Awaited<ReturnType<typeof unstable_startWorker>>;
 

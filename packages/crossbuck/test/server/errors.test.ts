@@ -100,6 +100,7 @@ describe("エラー画面", () => {
       page: "/errors/error.tsx",
       component: "ErrorPage",
       props: { status: 404, message: "none" },
+      documentProps: {},
     });
   });
 

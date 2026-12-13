@@ -14,3 +14,6 @@ export const modulePreloadHrefs = (document: ParsedHtml): string[] =>
 
 export const embeddedPageData = (document: ParsedHtml) =>
   v.parse(pageDataSchema, JSON.parse(document.getElementById("__crossbuck")?.textContent ?? "null"));
+
+export const headStylesheetHrefs = (document: ParsedHtml): string[] =>
+  [...document.querySelectorAll('head > link[rel="stylesheet"]')].map((link) => link.getAttribute("href") ?? "");

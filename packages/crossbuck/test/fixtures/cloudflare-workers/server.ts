@@ -1,6 +1,6 @@
 import { createApp } from "crossbuck";
-import { pages, root } from "./pages";
+import { Document, pages, root } from "./pages";
 
-const app = createApp(pages, { root });
+const app = createApp(pages, { root, document: Document });
 
 export default { fetch: app.fetch };

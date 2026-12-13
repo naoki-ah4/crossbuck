@@ -32,12 +32,19 @@ const isDevelopment = (): boolean => import.meta.env?.DEV === true;
 
 export const toError = <T>(thrown: T): Error => (thrown instanceof Error ? thrown : new Error(String(thrown)));
 
-export const builtInErrorResponse = (status: ErrorStatus, cause: Error | undefined): Response => {
+export const builtInErrorContent = (status: ErrorStatus, cause: Error | undefined) => {
   const statusText = statusTexts.get(status);
   const title = statusText ? `${status} ${statusText}` : String(status);
-  const details = isDevelopment() && cause ? `<pre>${escapeHtml(cause.stack ?? cause.message)}</pre>` : "";
+  const details = isDevelopment() && cause ? (cause.stack ?? cause.message) : undefined;
+  return { title, details };
+};
+
+/** Documentを描画できないときに返す、Documentを使わないエラー画面 */
+export const plainErrorResponse = (status: ErrorStatus, cause: Error | undefined): Response => {
+  const { title, details } = builtInErrorContent(status, cause);
+  const detailsHtml = details === undefined ? "" : `<pre>${escapeHtml(details)}</pre>`;
   return new Response(
-    `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body><h1>${title}</h1>${details}</body></html>`,
+    `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body><h1>${title}</h1>${detailsHtml}</body></html>`,
     { status, headers: { "Content-Type": "text/html; charset=utf-8" } },
   );
 };

@@ -44,7 +44,7 @@ export const pluginName = "crossbuck";
 export const assertCrossbuckPlugin = (config: Pick<ResolvedConfig, "plugins">): void => {
   if (!config.plugins.some((plugin) => plugin.name === pluginName)) {
     throw new Error(
-      `Add crossbuck() to the plugins in vite.config.ts, e.g. plugins: [crossbuck({ pages: "./pages.ts", server: "./server.ts", client: "./client.ts" })]`,
+      `Add crossbuck() to the plugins in vite.config.ts, e.g. plugins: [crossbuck({ pages: "./pages.tsx", server: "./server.ts", client: "./client.ts" })]`,
     );
   }
 };
@@ -63,8 +63,17 @@ const loadPageMatcher = async (pagesFile: string, root: string): Promise<PageMat
 const toRootRelativePath = (root: string, file: string): string =>
   path.relative(root, file).split(path.sep).join(path.posix.sep);
 
-const devClientEntryTags = (clientEntry: string): string =>
-  `<script type="module" src="/@vite/client"></script><script type="module" src="/${clientEntry}"></script>`;
+type ClientEntry = {
+  modules: string[];
+  preloads: string[];
+  styles: string[];
+};
+
+const devClientEntry = (clientEntry: string): ClientEntry => ({
+  modules: ["/@vite/client", `/${clientEntry}`],
+  preloads: [],
+  styles: [],
+});
 
 type ClientEntryOutput = {
   file: string;
@@ -84,11 +93,14 @@ const findClientEntryOutput = (
     : undefined;
 };
 
-const buildClientEntryTags = ({ file, imports, css }: ClientEntryOutput, base: string): string => {
-  const styles = css.map((cssFile) => `<link rel="stylesheet" href="${base}${cssFile}">`);
-  const preloads = imports.map((importedFile) => `<link rel="modulepreload" href="${base}${importedFile}">`);
-  return [...styles, ...preloads, `<script type="module" src="${base}${file}"></script>`].join("");
-};
+const builtClientEntry = ({ file, imports, css }: ClientEntryOutput, base: string): ClientEntry => ({
+  modules: [`${base}${file}`],
+  preloads: imports.map((importedFile) => `${base}${importedFile}`),
+  styles: css.map((cssFile) => `${base}${cssFile}`),
+});
+
+const clientEntryModule = (clientEntry: ClientEntry): string =>
+  `export const clientEntry = ${JSON.stringify(clientEntry)}`;
 
 export const crossbuck = ({ pages, server, client, serveClient = true }: CrossbuckPluginOptions): Plugin => {
   const state: {
@@ -200,12 +212,12 @@ export const crossbuck = ({ pages, server, client, serveClient = true }: Crossbu
         return undefined;
       }
       if (state.command === "serve") {
-        return `export const clientEntryTags = ${JSON.stringify(devClientEntryTags(state.clientEntry))}`;
+        return clientEntryModule(devClientEntry(state.clientEntry));
       }
       if (!state.clientEntryOutput) {
         throw new Error(`Build the client before the server: the output of ${state.clientEntry} was not found`);
       }
-      return `export const clientEntryTags = ${JSON.stringify(buildClientEntryTags(state.clientEntryOutput, state.base))}`;
+      return clientEntryModule(builtClientEntry(state.clientEntryOutput, state.base));
     },
     generateBundle(_, bundle) {
       if (this.environment.config.consumer !== "client") {

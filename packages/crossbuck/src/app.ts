@@ -1,8 +1,15 @@
+import { createElement } from "react";
 import { Hono, type Context, type Env } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { BlankEnv } from "hono/types";
-import { builtInErrorResponse, isErrorStatus, toError, type ErrorStatus } from "./error-page.js";
-import { renderToNavigationResponse, renderToResponse } from "./html.js";
+import { requireDocument, type DocumentComponent } from "./document.js";
+import { builtInErrorContent, isErrorStatus, plainErrorResponse, toError, type ErrorStatus } from "./error-page.js";
+import {
+  renderBuiltInErrorDocument,
+  renderToNavigationResponse,
+  renderToResponse,
+  type DocumentToRender,
+} from "./html.js";
 import {
   allMethodsHandlerName,
   findComponentName,
@@ -39,12 +46,33 @@ export type ErrorHandler<E extends Env = BlankEnv> = (
 
 export type PageLoaders<M> = Record<string, () => Promise<M>>;
 
-export type AppOptions = {
+export type DocumentPropsContext = {
+  request: Request;
+  /** HonoのContext */
+  c: Context;
+};
+
+export type DocumentPropsResolver<P extends object> = (context: DocumentPropsContext) => P | Promise<P>;
+
+type DocumentOptions<P extends object> =
+  | {
+      /** `<html>`、`<head>`、`<body>` を描画するコンポーネント */
+      document: DocumentComponent;
+      documentProps?: undefined;
+    }
+  | {
+      /** `<html>`、`<head>`、`<body>` を描画するコンポーネント */
+      document: DocumentComponent<P>;
+      /** リクエストごとに、Documentに渡すpropsを決める */
+      documentProps: DocumentPropsResolver<P>;
+    };
+
+export type AppOptions<P extends object = Record<never, never>> = {
   /** パスを持つページを置くディレクトリ。このディレクトリからの相対パスがページのパスになる */
   root: string;
   /** エラー画面のモジュールのキー */
   error?: string;
-};
+} & DocumentOptions<P>;
 
 /** どのEnvのHonoのappのnotFoundにも渡せる */
 export type NotFoundHandler = <E extends Env>(c: Context<E>) => Promise<Response>;
@@ -92,7 +120,7 @@ const withHeader = (response: Response, name: string, value: string): Response =
   return copied;
 };
 
-const toPageData = <M>(key: string, page: M, result: RenderResult): PageData => {
+const toPageData = <M>(key: string, page: M, result: RenderResult, documentProps: object): PageData => {
   if (typeof result.component !== "function") {
     throw new Error(
       `The component passed to render() in ${key} is not a function. Pass a function or class component.`,
@@ -113,25 +141,59 @@ const toPageData = <M>(key: string, page: M, result: RenderResult): PageData => 
       `Cannot identify the layout passed to render() in ${key}. Pass a layout by name in an object literal, e.g. { layout: MainLayout }, or list it in the include export, e.g. export const include = [MainLayout].`,
     );
   }
-  return { page: key, component, layout, props: result.props };
+  return { page: key, component, layout, props: result.props, documentProps };
 };
 
-const respond = <M>(
-  request: Request,
-  key: string,
-  page: M,
-  result: RenderResult | Response,
-): Response | Promise<Response> => {
-  if (result instanceof Response) {
-    return result;
-  }
-  const pageData = toPageData(key, page, result);
-  return request.headers.has(navigationHeader)
-    ? renderToNavigationResponse(result, pageData)
-    : renderToResponse(result, pageData);
-};
+const isObject = <T>(value: T): value is T & object => typeof value === "object" && value !== null;
 
-export const createApp = <M>(pages: PageLoaders<M>, options: AppOptions): CrossbuckApp => {
+export const createApp = <M, P extends object = Record<never, never>>(
+  pages: PageLoaders<M>,
+  options: AppOptions<P>,
+): CrossbuckApp => {
+  requireDocument(options.document, "createApp");
+
+  const documentFor = async <E extends Env>(c: Context<E>): Promise<DocumentToRender> => {
+    if (options.documentProps === undefined) {
+      const { document } = options;
+      return { props: {}, render: (children) => createElement(document, { children }) };
+    }
+    const { document } = options;
+    const props: P = await options.documentProps({ request: c.req.raw, c });
+    if (!isObject(props)) {
+      throw new Error("documentProps passed to createApp() must return an object");
+    }
+    return { props, render: (children) => createElement(document, { ...props, children }) };
+  };
+
+  const respond = async <M, E extends Env>(
+    c: Context<E>,
+    key: string,
+    page: M,
+    result: RenderResult | Response,
+  ): Promise<Response> => {
+    if (result instanceof Response) {
+      return result;
+    }
+    const document = await documentFor(c);
+    const pageData = toPageData(key, page, result, document.props);
+    return c.req.raw.headers.has(navigationHeader)
+      ? renderToNavigationResponse(result, pageData)
+      : renderToResponse(result, pageData, document);
+  };
+
+  const builtInErrorResponse = async <E extends Env>(
+    c: Context<E>,
+    status: ErrorStatus,
+    cause: Error | undefined,
+  ): Promise<Response> => {
+    try {
+      return await renderBuiltInErrorDocument(status, builtInErrorContent(status, cause), await documentFor(c));
+    } catch (documentError) {
+      console.error(documentError);
+      return plainErrorResponse(status, cause ?? toError(documentError));
+    }
+  };
+
   const loaders = new Map(Object.entries(pages));
   const errorPageKey = options.error;
   if (errorPageKey !== undefined && !loaders.has(errorPageKey)) {
@@ -150,7 +212,7 @@ export const createApp = <M>(pages: PageLoaders<M>, options: AppOptions): Crossb
   ): Promise<Response> => {
     const load = errorPageKey === undefined ? undefined : loaders.get(errorPageKey);
     if (errorPageKey === undefined || !load) {
-      return builtInErrorResponse(status, cause);
+      return builtInErrorResponse(c, status, cause);
     }
     const request = c.req.raw;
     try {
@@ -161,14 +223,14 @@ export const createApp = <M>(pages: PageLoaders<M>, options: AppOptions): Crossb
       }
       const result = await toHandlerResult(errorPageKey, handler({ request, params: {}, c, status, cause }));
       if (isErrorResult(result)) {
-        return builtInErrorResponse(status, cause);
+        return await builtInErrorResponse(c, status, cause);
       }
       const resultWithStatus =
         result instanceof Response ? result : { ...result, options: { status, ...result.options } };
-      return await respond(request, errorPageKey, page, resultWithStatus);
+      return await respond(c, errorPageKey, page, resultWithStatus);
     } catch (errorPageError) {
       console.error(errorPageError);
-      return builtInErrorResponse(500, cause ?? toError(errorPageError));
+      return builtInErrorResponse(c, 500, cause ?? toError(errorPageError));
     }
   };
 
@@ -189,7 +251,7 @@ export const createApp = <M>(pages: PageLoaders<M>, options: AppOptions): Crossb
       if (isErrorResult(result)) {
         return renderErrorPage(c, result.status, undefined);
       }
-      return await respond(request, route.value.key, page, result);
+      return await respond(c, route.value.key, page, result);
     };
     for (const path of toRoutePaths(route)) {
       app.all(path, handlePage);

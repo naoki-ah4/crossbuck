@@ -15,7 +15,7 @@ describe("crossbuck()が入っているかの確認", () => {
   test("入っていれば何もしない", () => {
     expect(() =>
       assertCrossbuckPlugin({
-        plugins: [otherPlugin, crossbuck({ pages: "./pages.ts", server: "./server.ts", client: "./client.ts" })],
+        plugins: [otherPlugin, crossbuck({ pages: "./pages.tsx", server: "./server.ts", client: "./client.ts" })],
       }),
     ).not.toThrow();
   });

@@ -4,6 +4,8 @@ export { createApp, crossbuckNotFoundHandler } from "./app.js";
 export type {
   AppOptions,
   CrossbuckApp,
+  DocumentPropsContext,
+  DocumentPropsResolver,
   ErrorHandler,
   ErrorHandlerContext,
   Handler,
@@ -14,3 +16,4 @@ export type {
 } from "./app.js";
 export type { ErrorStatus } from "./error-page.js";
 export type { HttpMethod } from "./page-module.js";
+export type { DocumentComponent, DocumentProps } from "./document.js";

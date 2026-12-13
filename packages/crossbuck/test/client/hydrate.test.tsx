@@ -4,6 +4,7 @@ import { hydrate } from "crossbuck/client";
 import { render, type HandlerContext } from "crossbuck";
 import { page } from "../helpers/app.js";
 import { createClientTest } from "../helpers/client.js";
+import { TestDocument } from "../helpers/document.js";
 import { errorMessageOf } from "../helpers/errors.js";
 
 const MainLayout = ({ children }: { children: ReactNode }) => <main>{children}</main>;
@@ -59,7 +60,7 @@ describe("hydrate", () => {
     const consoleError = vi.spyOn(console, "error");
     await loadServerHtml("/");
     const serverButton = button();
-    await hydrate(pages, { root: "/pages" });
+    await hydrate(pages, { root: "/pages", document: TestDocument });
     serverButton?.click();
     await vi.waitFor(() => expect(button()?.textContent).toBe("<count>: 1"));
     expect(button()).toBe(serverButton);
@@ -92,13 +93,17 @@ describe("hydrate", () => {
       throw new Error("#__crossbuck is not rendered");
     }
     pageData.textContent = content;
-    expect(await errorMessageOf(() => hydrate(pages, { root: "/pages" }))).toContain("#__crossbuck");
+    expect(await errorMessageOf(() => hydrate(pages, { root: "/pages", document: TestDocument }))).toContain(
+      "#__crossbuck",
+    );
   });
 
   test("ページデータの要素がなければエラーにする", async () => {
     await loadServerHtml("/");
     document.getElementById("__crossbuck")?.remove();
-    expect(await errorMessageOf(() => hydrate(pages, { root: "/pages" }))).toContain("#__crossbuck");
+    expect(await errorMessageOf(() => hydrate(pages, { root: "/pages", document: TestDocument }))).toContain(
+      "#__crossbuck",
+    );
   });
 
   test("hydrate()に渡したページにないならエラーにする", async () => {

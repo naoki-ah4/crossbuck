@@ -45,6 +45,7 @@ describe("crossbuck dev", () => {
       component: "UserPage",
       layout: "MainLayout",
       props: { name: "42" },
+      documentProps: {},
     });
   });
 

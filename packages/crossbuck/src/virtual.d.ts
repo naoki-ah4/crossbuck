@@ -1,5 +1,10 @@
 declare module "virtual:crossbuck/document" {
-  export const clientEntryTags: string;
+  /** ブラウザの入口が読み込むファイルのURL */
+  export const clientEntry: {
+    modules: string[];
+    preloads: string[];
+    styles: string[];
+  };
 }
 
 declare module "virtual:crossbuck/server-entry" {

@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import { createElement, type ComponentType } from "react";
 
 export const httpMethods = ["GET", "HEAD", "QUERY", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const;
 
@@ -15,30 +15,40 @@ export const includeExportName = "include";
 
 export const pageDataElementId = "__crossbuck";
 
-export const rootElementId = "root";
-
 export const navigationHeader = "X-Crossbuck-Navigation";
+
+/** サーバーとブラウザで同じ形に描画する、ページデータを埋め込むscript */
+export const pageDataScript = (serializedPageData: string) =>
+  createElement("script", {
+    type: "application/json",
+    id: pageDataElementId,
+    dangerouslySetInnerHTML: { __html: serializedPageData },
+  });
 
 export type PageData = {
   page: string;
   component: string;
   layout: string | undefined;
   props: object;
+  /** Documentに渡すprops */
+  documentProps: object;
 };
+
+const isObject = <T>(value: T): value is T & object => typeof value === "object" && value !== null;
 
 export const parsePageData = <T>(data: T): PageData | undefined => {
   if (typeof data !== "object" || data === null) {
     return undefined;
   }
-  if (!("page" in data) || !("component" in data) || !("props" in data)) {
+  if (!("page" in data) || !("component" in data) || !("props" in data) || !("documentProps" in data)) {
     return undefined;
   }
-  const { page, component, props } = data;
-  if (typeof page !== "string" || typeof component !== "string" || typeof props !== "object" || props === null) {
+  const { page, component, props, documentProps } = data;
+  if (typeof page !== "string" || typeof component !== "string" || !isObject(props) || !isObject(documentProps)) {
     return undefined;
   }
   const layout = "layout" in data && typeof data.layout === "string" ? data.layout : undefined;
-  return { page, component, layout, props };
+  return { page, component, layout, props, documentProps };
 };
 
 export const isHttpMethod = (method: string): method is HttpMethod =>

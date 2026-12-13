@@ -53,12 +53,15 @@ npx wrangler deploy
 ```ts
 // vite.config.ts
 import { crossbuck } from "crossbuck/vite";
-import { defineConfig } from "vite";
+import { defaultServerConditions, defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [crossbuck({ pages: "./pages.ts", server: "./server.ts", client: "./client.ts", serveClient: false })],
+  environments: { ssr: { resolve: { conditions: ["workerd", ...defaultServerConditions] } } },
 });
 ```
+
+サーバー向けのビルドの `resolve.conditions` に `workerd` を足します。足さないと、`react-dom/server` が Node 向けのビルドに解決され、`node:module` の `createRequire` を使うので、workerd で起動できません。`@cloudflare/vite-plugin` を使うときは、プラグインが同じ設定をします。
 
 ```jsonc
 // wrangler.jsonc

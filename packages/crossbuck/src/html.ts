@@ -2,7 +2,7 @@ import { createElement, Fragment, type ReactElement, type ReactNode } from "reac
 import { preinit, preloadModule } from "react-dom";
 import { renderToReadableStream } from "react-dom/server";
 import { clientEntry } from "virtual:crossbuck/document";
-import { navigationHeader, pageDataScript, type PageData } from "./page-module.js";
+import { documentChildren, navigationHeader, type PageData } from "./page-module.js";
 import type { RenderResult } from "./render.js";
 
 export type DocumentToRender = {
@@ -42,13 +42,7 @@ export const renderToResponse = async (
 ): Promise<Response> => {
   const { layout, status = 200, headers } = result.options;
   const content = layout ? createElement(layout, null, result.element) : result.element;
-  const children = createElement(
-    Fragment,
-    null,
-    createElement(ClientAssets),
-    pageDataScript(serializePageData(pageData)),
-    content,
-  );
+  const children = documentChildren(createElement(ClientAssets), serializePageData(pageData), content);
   const body = await renderDocument(document, children, clientEntry.modules);
   const responseHeaders = htmlHeaders(headers);
   responseHeaders.append("Vary", navigationHeader);

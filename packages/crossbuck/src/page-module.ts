@@ -1,4 +1,4 @@
-import { createElement, type ComponentType } from "react";
+import { createElement, Fragment, type ComponentType, type ReactNode } from "react";
 
 export const httpMethods = ["GET", "HEAD", "QUERY", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const;
 
@@ -17,13 +17,19 @@ export const pageDataElementId = "__crossbuck";
 
 export const navigationHeader = "X-Crossbuck-Navigation";
 
-/** サーバーとブラウザで同じ形に描画する、ページデータを埋め込むscript */
-export const pageDataScript = (serializedPageData: string) =>
-  createElement("script", {
-    type: "application/json",
-    id: pageDataElementId,
-    dangerouslySetInnerHTML: { __html: serializedPageData },
-  });
+/** Documentの `children`。`useId` がずれないよう、サーバーとブラウザで同じ形にする */
+export const documentChildren = (assets: ReactNode, serializedPageData: string, content: ReactNode) =>
+  createElement(
+    Fragment,
+    null,
+    assets,
+    createElement("script", {
+      type: "application/json",
+      id: pageDataElementId,
+      dangerouslySetInnerHTML: { __html: serializedPageData },
+    }),
+    content,
+  );
 
 export type PageData = {
   page: string;

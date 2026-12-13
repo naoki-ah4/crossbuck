@@ -1,6 +1,5 @@
 import {
   createElement,
-  Fragment,
   useEffect,
   useSyncExternalStore,
   type ComponentProps,
@@ -14,10 +13,10 @@ import type { PageLoaders } from "./app.js";
 import { hydratedRoot } from "./client-root.js";
 import { requireDocument, type DocumentComponent } from "./document.js";
 import {
+  documentChildren,
   findComponent,
   navigationHeader,
   pageDataElementId,
-  pageDataScript,
   parsePageData,
   type PageData,
 } from "./page-module.js";
@@ -108,7 +107,7 @@ const Root = ({ document: documentComponent, initialPageDataText }: RootProps) =
   }
   const element = createElement(view.component, { key: view.pageInstanceKey, ...view.pageData.props });
   const content = view.layout ? createElement(view.layout, null, element) : element;
-  const children = createElement(Fragment, null, pageDataScript(initialPageDataText), content);
+  const children = documentChildren(null, initialPageDataText, content);
   return createElement(documentComponent, { ...view.pageData.documentProps, children });
 };
 

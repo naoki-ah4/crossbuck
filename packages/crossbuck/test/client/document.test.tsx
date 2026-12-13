@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { describe, expect, test, vi } from "vitest";
 import { hydrate, navigate } from "crossbuck/client";
 import { render, type DocumentPropsContext, type HandlerContext } from "crossbuck";
@@ -30,11 +30,28 @@ const ArticlePage = ({ title }: { title: string }) => (
   </>
 );
 
+const FormPage = () => {
+  const id = useId();
+  const [hydratedId, setHydratedId] = useState("");
+  useEffect(() => setHydratedId(id), [id]);
+  return (
+    <>
+      <label htmlFor={id}>name</label>
+      <input id={id} />
+      <output>{hydratedId}</output>
+    </>
+  );
+};
+
 const pages = {
   "/pages/[lang]/index.tsx": page({
     GET: ({ params }: HandlerContext) =>
       render(ArticlePage, { title: `article ${params.lang}` }, { layout: MainLayout }),
     components: { ArticlePage, MainLayout },
+  }),
+  "/pages/[lang]/form.tsx": page({
+    GET: () => render(FormPage, {}, { layout: MainLayout }),
+    components: { FormPage, MainLayout },
   }),
 };
 
@@ -53,6 +70,15 @@ describe("Document", () => {
     expect(lang()).toBe("ja");
     expect(document.body.dataset.lang).toBe("ja");
     expect(document.title).toBe("article ja");
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  test("ハイドレートしたページのuseIdは、サーバーが描画したidと同じになる", async () => {
+    const consoleError = vi.spyOn(console, "error");
+    await open("/ja/form");
+    const serverId = document.querySelector("input")?.id;
+    expect(serverId).toBeTruthy();
+    await vi.waitFor(() => expect(document.querySelector("output")?.textContent).toBe(serverId));
     expect(consoleError).not.toHaveBeenCalled();
   });
 

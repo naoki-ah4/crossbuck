@@ -147,8 +147,8 @@ const toPageData = <M>(key: string, page: M, result: RenderResult, documentProps
 
 class DocumentPropsError extends Error {}
 
-const documentPropsErrorResponse = (error: DocumentPropsError): Response => {
-  const cause = toError(error.cause);
+const documentPropsErrorResponse = <T>(thrown: T): Response => {
+  const cause = toError(thrown instanceof DocumentPropsError ? thrown.cause : thrown);
   console.error(cause);
   return plainErrorResponse(500, cause);
 };
@@ -235,10 +235,7 @@ export const createApp = <M, P extends object = Record<never, never>>(
     try {
       await documentFor(c);
     } catch (documentError) {
-      if (documentError instanceof DocumentPropsError) {
-        return documentPropsErrorResponse(documentError);
-      }
-      throw documentError;
+      return documentPropsErrorResponse(documentError);
     }
     const load = errorPageKey === undefined ? undefined : loaders.get(errorPageKey);
     if (errorPageKey === undefined || !load) {

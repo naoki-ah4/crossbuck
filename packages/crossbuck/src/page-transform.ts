@@ -1,6 +1,7 @@
 import { isBuiltin } from "node:module";
+import type * as ESTree from "@oxc-project/types";
+import { parseSync, Visitor } from "oxc-parser";
 import { isReferenceIdentifier, ScopeTracker, walk } from "oxc-walker";
-import { parseSync, Visitor, type ESTree } from "vite";
 import { componentsExportName, isHandlerExportName } from "./page-module.js";
 
 type Edit = {

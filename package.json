@@ -15,11 +15,11 @@
   "devDependencies": {
     "@crossbuck/eslint-config": "workspace:*",
     "@types/node": "^24.0.0",
-    "eslint": "^10.15.0",
+    "eslint": "^10.16.0",
     "husky": "^9.1.7",
     "jiti": "^2.7.0",
-    "lint-staged": "^17.6.2",
-    "oxfmt": "^0.80.0",
+    "lint-staged": "^17.7.0",
+    "oxfmt": "^0.82.0",
     "typescript": "^7.0.2"
   },
   "packageManager": "pnpm@12.6.0"

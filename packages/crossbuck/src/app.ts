@@ -17,6 +17,7 @@ import {
   functionOf,
   httpMethods,
   isHttpMethod,
+  isObject,
   navigationHeader,
   type PageData,
 } from "./page-module.js";
@@ -144,7 +145,13 @@ const toPageData = <M>(key: string, page: M, result: RenderResult, documentProps
   return { page: key, component, layout, props: result.props, documentProps };
 };
 
-const isObject = <T>(value: T): value is T & object => typeof value === "object" && value !== null;
+class DocumentPropsError extends Error {}
+
+const documentPropsErrorResponse = (error: DocumentPropsError): Response => {
+  const cause = toError(error.cause);
+  console.error(cause);
+  return plainErrorResponse(500, cause);
+};
 
 export const createApp = <M, P extends object = Record<never, never>>(
   pages: PageLoaders<M>,
@@ -152,7 +159,7 @@ export const createApp = <M, P extends object = Record<never, never>>(
 ): CrossbuckApp => {
   requireDocument(options.document, "createApp");
 
-  const documentFor = async <E extends Env>(c: Context<E>): Promise<DocumentToRender> => {
+  const resolveDocument = async <E extends Env>(c: Context<E>): Promise<DocumentToRender> => {
     if (options.documentProps === undefined) {
       const { document } = options;
       return { props: {}, render: (children) => createElement(document, { children }) };
@@ -163,6 +170,21 @@ export const createApp = <M, P extends object = Record<never, never>>(
       throw new Error("documentProps passed to createApp() must return an object");
     }
     return { props, render: (children) => createElement(document, { ...props, children }) };
+  };
+
+  const resolvedDocuments = new WeakMap<Request, Promise<DocumentToRender>>();
+
+  /** 1リクエストで1回だけdocumentPropsを呼ぶ。失敗はDocumentPropsErrorにする */
+  const documentFor = <E extends Env>(c: Context<E>): Promise<DocumentToRender> => {
+    const resolved = resolvedDocuments.get(c.req.raw);
+    if (resolved) {
+      return resolved;
+    }
+    const resolving = resolveDocument(c).catch(<T>(thrown: T) => {
+      throw new DocumentPropsError("documentProps failed", { cause: thrown });
+    });
+    resolvedDocuments.set(c.req.raw, resolving);
+    return resolving;
   };
 
   const respond = async <M, E extends Env>(
@@ -190,7 +212,7 @@ export const createApp = <M, P extends object = Record<never, never>>(
       return await renderBuiltInErrorDocument(status, builtInErrorContent(status, cause), await documentFor(c));
     } catch (documentError) {
       console.error(documentError);
-      return plainErrorResponse(status, cause ?? toError(documentError));
+      return plainErrorResponse(500, cause ?? toError(documentError));
     }
   };
 
@@ -210,6 +232,14 @@ export const createApp = <M, P extends object = Record<never, never>>(
     status: ErrorStatus,
     cause: Error | undefined,
   ): Promise<Response> => {
+    try {
+      await documentFor(c);
+    } catch (documentError) {
+      if (documentError instanceof DocumentPropsError) {
+        return documentPropsErrorResponse(documentError);
+      }
+      throw documentError;
+    }
     const load = errorPageKey === undefined ? undefined : loaders.get(errorPageKey);
     if (errorPageKey === undefined || !load) {
       return builtInErrorResponse(c, status, cause);
@@ -265,6 +295,9 @@ export const createApp = <M, P extends object = Record<never, never>>(
       return thrown.res || !isErrorStatus(thrown.status)
         ? thrown.getResponse()
         : renderErrorPage(c, thrown.status, undefined);
+    }
+    if (thrown instanceof DocumentPropsError) {
+      return documentPropsErrorResponse(thrown);
     }
     console.error(thrown);
     return renderErrorPage(c, 500, thrown);

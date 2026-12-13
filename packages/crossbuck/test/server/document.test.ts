@@ -177,4 +177,39 @@ describe("エラー画面のDocument", () => {
       consoleError.mock.calls.some(([logged]) => logged instanceof Error && logged.message === "documentProps failed"),
     ).toBe(true);
   });
+
+  test.each([
+    ["404", "/nope", {}],
+    ["error()で返した404", "/missing", {}],
+    ["405", "/get-only", { method: "POST" }],
+  ])("%sでもdocumentPropsで例外が起きたら、500画面を返す", async (_, path, init) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const app = createApp(pages, {
+      root: "/pages",
+      document: LangDocument,
+      documentProps: () => {
+        throw new Error("documentProps failed");
+      },
+    });
+    const response = await requester(app)(path, init);
+    expect(response.status).toBe(500);
+    expect(parseHtml(await response.text()).querySelector("h1")?.textContent).toBe("500 Internal Server Error");
+  });
+
+  test("documentPropsで例外が起きても、1リクエストで1回だけ呼び、エラー画面のハンドラは動かさない", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const documentProps = vi.fn(() => {
+      throw new Error("documentProps failed");
+    });
+    const errorHandler = vi.fn(({ status }: ErrorHandlerContext) => render(ErrorPage, { status }));
+    const app = createApp(
+      { ...pages, "/errors/error.tsx": page({ GET: errorHandler, components: { ErrorPage } }) },
+      { root: "/pages", error: "/errors/error.tsx", document: LangDocument, documentProps },
+    );
+    const response = await requester(app)("/");
+    expect(response.status).toBe(500);
+    expect(documentProps).toHaveBeenCalledTimes(1);
+    expect(errorHandler).not.toHaveBeenCalled();
+    expect(consoleError).toHaveBeenCalledTimes(1);
+  });
 });

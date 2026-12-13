@@ -62,6 +62,20 @@ const Page = () => null;
 });
 
 describe("ブラウザ向けの変換", () => {
+  test("日本語と絵文字を含むTSXでも、ハンドラと不要な宣言を取り除く", () => {
+    const code = `
+import { render } from "crossbuck";
+const message = "日本語 🧪";
+export const GET = () => render(Page, { title: message });
+const Page = ({ title }: { title: string }) => <p>{title}</p>;
+`;
+    const transformed = transformPageModule("/project/pages/example.tsx", code, "client");
+    expect(transformed).not.toContain("export const GET");
+    expect(transformed).not.toContain('const message = "日本語 🧪";');
+    expect(transformed).toContain("const Page = ({ title }: { title: string }) => <p>{title}</p>;");
+    expect(transformed).toContain("export const __crossbuckComponents = { Page }");
+  });
+
   test("ハンドラと、ハンドラからしか使われないコードを取り除く", () => {
     const code = `
 import { readFile } from "./server-only";
@@ -126,6 +140,33 @@ export const GET = async () => render(Page, { user: await db.find() });
 const Page = ({ user }) => { const db = user; return format(db); };
 `;
     expect(toClient(code).imports).toEqual({ "./format": ["format"] });
+  });
+
+  test("配列の省略要素とオブジェクトのメソッド内でもスコープを区別する", () => {
+    const code = `
+import { serverOnly, shared } from "./data";
+import { render } from "crossbuck";
+export const GET = () => render(Page, { value: serverOnly(shared) });
+const Page = () => {
+  const [, shared] = [0, "local"];
+  const view = { value() { return shared; } };
+  return view.value();
+};
+`;
+    expect(toClient(code).imports).toEqual({});
+  });
+
+  test("オブジェクトのメソッドから参照するトップレベルのimportは残す", () => {
+    const code = `
+import { serverOnly, shared } from "./data";
+import { render } from "crossbuck";
+export const GET = () => render(Page, { value: serverOnly(shared) });
+const Page = () => {
+  const view = { value() { return shared; } };
+  return view.value();
+};
+`;
+    expect(toClient(code).imports).toEqual({ "./data": ["shared"] });
   });
 
   test("元から使われていないimportと副作用だけのimportは残す", () => {

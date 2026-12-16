@@ -11,6 +11,7 @@ on:
 permissions:
   contents: read
   pull-requests: write
+  actions: read
 
 env:
   LOOP_APP_CLIENT_ID: ${{ vars.LOOP_APP_CLIENT_ID }}
@@ -34,11 +35,38 @@ jobs:
           ref: ${{ env.BRANCH }}
           persist-credentials: false
 
+      - id: ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid)
+          for _ in $(seq 20); do
+            run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$sha" --event pull_request --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+            [ -n "$run" ] && break
+            sleep 30
+          done
+          if [ -z "$run" ]; then
+            echo "$sha の CI が見つかりません"
+            exit 1
+          fi
+          gh run watch "$run" --repo "$GITHUB_REPOSITORY" --interval 30 > /dev/null || true
+          {
+            echo "result<<EOF"
+            gh run view "$run" --repo "$GITHUB_REPOSITORY" --json url,conclusion,jobs --jq '
+              "CI: \(.conclusion) \(.url)",
+              (.jobs[] | "- \(.name): \(.conclusion)", (.steps[] | select(.conclusion == "failure") | "  - \(.name): failure"))'
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
       - id: acceptance
         uses: ./.github/actions/claude
         with:
           prompt: acceptance-reviewer.md
-          context: "PR: ${{ env.PR }}"
+          context: |
+            PR: ${{ env.PR }}
+            HEAD: ${{ steps.ci.outputs.sha }}
+            ${{ steps.ci.outputs.result }}
           model: claude-sonnet-5-5
           schema: '{"type":"object","properties":{"verdict":{"enum":["PASS","FIX","SPEC"]}},"required":["verdict"]}'
 

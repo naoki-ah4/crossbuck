@@ -1,6 +1,5 @@
 # claude:review: レビューする。claude:auto があり FIX なら claude:fix を付ける
 # claude:fix: レビューの指摘を直して push し、claude:round-N を1つ進めて claude:review を付ける
-# claude:resolve: デフォルトブランチを取り込む。claude:automerge があり確信があれば auto-merge を有効にする
 # claude:auto のループは claude:round-N が MAX_ROUNDS に達するか FIX 以外で止まり、人に渡す
 name: Claude PR
 
@@ -101,46 +100,6 @@ jobs:
           gh label create "claude:round-$next" --force --description "Claude のループの周回数"
           [ -n "$round" ] && gh pr edit "$PR" --remove-label "claude:round-$round"
           gh pr edit "$PR" --add-label "claude:round-$next" --add-label claude:review
-
-      - if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --remove-label "$LABEL"
-
-  resolve:
-    if: github.event.label.name == 'claude:resolve'
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    concurrency: claude-pr-${{ github.event.pull_request.number }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ env.BRANCH }}
-          fetch-depth: 0
-          persist-credentials: false
-
-      - id: resolver
-        uses: ./.github/actions/claude
-        with:
-          prompt: conflict-resolver.md
-          context: |
-            PR: ${{ env.PR }}
-            デフォルトブランチ: ${{ github.event.repository.default_branch }}
-          schema: '{"type":"object","properties":{"confident":{"type":"boolean"}},"required":["confident"]}'
-
-      - env:
-          GH_TOKEN: ${{ steps.resolver.outputs.token }}
-          CONFIDENT: ${{ fromJSON(steps.resolver.outputs.result).confident }}
-        run: |
-          if git grep -nE '^(<<<<<<<|>>>>>>>) ' HEAD; then
-            echo "衝突のマーカーが残っています"
-            exit 1
-          fi
-          git push origin "HEAD:$BRANCH"
-          labels=$(gh pr view "$PR" --json labels --jq '.labels[].name')
-          if [ "$CONFIDENT" = true ] && grep -qx claude:automerge <<< "$labels"; then
-            gh pr merge "$PR" --auto --squash
-          fi
 
       - if: always()
         env:

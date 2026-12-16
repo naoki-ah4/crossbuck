@@ -1,7 +1,7 @@
 # claude:review: レビューする。claude:auto があり FIX なら claude:fix を付ける
 # claude:fix: レビューの指摘を直して push し、claude:round-N を1つ進めて claude:review を付ける
 # claude:resolve: デフォルトブランチを取り込む。claude:automerge があり確信があれば auto-merge を有効にする
-# claude:auto のループは claude:round-N が MAX_ROUNDS に達するか FIX 以外で止まり、人に渡す
+# claude:auto のループは claude:round-N が MAX_ROUNDS に達するか FIX 以外、blocked、ジョブの失敗で止まり、人に渡す
 name: Claude PR
 
 on:
@@ -62,6 +62,15 @@ jobs:
             gh pr edit "$PR" --remove-label claude:auto --add-reviewer "$HUMAN_REVIEWER"
           fi
 
+      - if: failure() || cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+        run: |
+          gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name' | grep -qx claude:auto || exit 0
+          gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --remove-label claude:auto --add-reviewer "$HUMAN_REVIEWER"
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "Claude のループが \`$GITHUB_JOB\` ジョブの失敗で止まりました: $RUN_URL"
+
       - if: always()
         env:
           GH_TOKEN: ${{ github.token }}
@@ -90,7 +99,7 @@ jobs:
           RESULT: ${{ steps.coder.outputs.result }}
         run: |
           if [ "$(jq -r .status <<< "$RESULT")" = blocked ]; then
-            gh pr edit "$PR" --remove-label claude:auto
+            gh pr edit "$PR" --remove-label claude:auto --add-reviewer "$HUMAN_REVIEWER"
             exit 0
           fi
           git push origin "HEAD:$BRANCH"
@@ -101,6 +110,15 @@ jobs:
           gh label create "claude:round-$next" --force --description "Claude のループの周回数"
           [ -n "$round" ] && gh pr edit "$PR" --remove-label "claude:round-$round"
           gh pr edit "$PR" --add-label "claude:round-$next" --add-label claude:review
+
+      - if: failure() || cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+        run: |
+          gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name' | grep -qx claude:auto || exit 0
+          gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --remove-label claude:auto --add-reviewer "$HUMAN_REVIEWER"
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "Claude のループが \`$GITHUB_JOB\` ジョブの失敗で止まりました: $RUN_URL"
 
       - if: always()
         env:

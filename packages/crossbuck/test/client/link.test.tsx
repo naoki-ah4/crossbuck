@@ -75,6 +75,16 @@ describe("Link", () => {
     expect(navigationRequests()).toEqual(["/next"]);
   });
 
+  test("navigateイベントで履歴への追加を止められたら、画面を差し替えない", async () => {
+    await open("/");
+    const pushState = vi.spyOn(history, "pushState").mockImplementation(() => undefined);
+    vi.spyOn(history, "replaceState").mockImplementation(() => undefined);
+    click("plain");
+    await vi.waitFor(() => expect(pushState).toHaveBeenCalled());
+    expect(document.querySelector("h1")?.textContent).toBe("index");
+    expect(location.pathname).toBe("/");
+  });
+
   test("target=_selfはCrossbuckが遷移する", async () => {
     await open("/");
     expect(click("self")).toEqual({ defaultPrevented: true });

@@ -163,6 +163,49 @@ describe("ページへの遷移", () => {
   });
 });
 
+const blockHistoryWritesLikeCanceledNavigateEvent = () => {
+  vi.spyOn(history, "pushState").mockImplementation(() => undefined);
+  vi.spyOn(history, "replaceState").mockImplementation(() => undefined);
+};
+
+describe("navigateイベントで止められた遷移", () => {
+  test("履歴に積めなければ、画面を差し替えない", async () => {
+    await open("/users/1");
+    clickCounter("page");
+    await vi.waitFor(() => expect(counter("page")?.textContent).toBe("1"));
+    blockHistoryWritesLikeCanceledNavigateEvent();
+    await navigate("/users/2");
+    expect(heading()).toBe("user 1");
+    expect(counter("page")?.textContent).toBe("1");
+    expect(location.pathname).toBe("/users/1");
+  });
+
+  test("replaceで置き換えられなければ、画面を差し替えない", async () => {
+    await open("/users/1");
+    blockHistoryWritesLikeCanceledNavigateEvent();
+    await navigate("/other", { replace: true });
+    expect(heading()).toBe("user 1");
+    expect(location.pathname).toBe("/users/1");
+  });
+
+  test("同じURLへの遷移でも、止められたら画面を描画し直さずスクロールもしない", async () => {
+    await open("/users/1");
+    blockHistoryWritesLikeCanceledNavigateEvent();
+    const scrollTo = vi.spyOn(window, "scrollTo");
+    await navigate("/users/1");
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(heading()).toBe("user 1");
+  });
+
+  test("render()以外のHTMLでも、履歴に積めなければドキュメントを差し替えない", async () => {
+    await open("/users/1");
+    blockHistoryWritesLikeCanceledNavigateEvent();
+    await navigate("/plain");
+    expect(heading()).toBe("user 1");
+    expect(location.pathname).toBe("/users/1");
+  });
+});
+
 describe("ページ以外への遷移", () => {
   test("どのページにも一致しないURLはfetchせずにブラウザで開く", async () => {
     await open("/users/1");

@@ -1,4 +1,4 @@
-# claude:review: レビューする。claude:auto があり FIX なら claude:fix を付ける
+# claude:review: 受け入れ確認とコードレビューを並べて動かす。どちらかが失敗したらコメントし、claude:auto があれば人に渡す。claude:auto があり FIX なら claude:fix を付ける
 # claude:fix: レビューの指摘を直して push し、claude:round-N を1つ進めて claude:review を付ける
 # claude:resolve: デフォルトブランチを取り込む。claude:automerge があり確信があれば auto-merge を有効にする
 # claude:auto のループは claude:round-N が MAX_ROUNDS に達するか FIX 以外で止まり、人に渡す
@@ -22,19 +22,25 @@ env:
   MAX_ROUNDS: 3
   HUMAN_REVIEWER: naoki-ah4
 
+# review・fix・resolve を PR ごとに1つずつ順に動かす。ほかのラベルのイベントは別のグループにして、待っている実行を取り消さない
+concurrency:
+  group: ${{ contains(fromJSON('["claude:review","claude:fix","claude:resolve"]'), github.event.label.name) && format('claude-pr-{0}', github.event.pull_request.number) || github.run_id }}
+  queue: max
+
 jobs:
-  review:
+  acceptance:
     if: github.event.label.name == 'claude:review'
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    concurrency: claude-pr-${{ github.event.pull_request.number }}
+    outputs:
+      result: ${{ steps.reviewer.outputs.result }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.BRANCH }}
           persist-credentials: false
 
-      - id: acceptance
+      - id: reviewer
         uses: ./.github/actions/claude
         with:
           prompt: acceptance-reviewer.md
@@ -42,21 +48,62 @@ jobs:
           model: claude-sonnet-5-5
           schema: '{"type":"object","properties":{"verdict":{"enum":["PASS","FIX","SPEC"]}},"required":["verdict"]}'
 
-      - id: code
+  code:
+    if: github.event.label.name == 'claude:review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      result: ${{ steps.reviewer.outputs.result }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.BRANCH }}
+          persist-credentials: false
+
+      - id: reviewer
         uses: ./.github/actions/claude
         with:
           prompt: code-reviewer.md
           context: "PR: ${{ env.PR }}"
           schema: '{"type":"object","properties":{"verdict":{"enum":["PASS","FIX","SPEC"]}},"required":["verdict"]}'
 
+  review:
+    needs: [acceptance, code]
+    if: always() && github.event.label.name == 'claude:review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - id: token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ env.LOOP_APP_CLIENT_ID }}
+          private-key: ${{ env.LOOP_APP_PRIVATE_KEY }}
+
       - env:
-          GH_TOKEN: ${{ steps.code.outputs.token }}
-          VERDICTS: ${{ fromJSON(steps.acceptance.outputs.result).verdict }} ${{ fromJSON(steps.code.outputs.result).verdict }}
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          ACCEPTANCE_RESULT: ${{ needs.acceptance.result }}
+          CODE_RESULT: ${{ needs.code.result }}
+          ACCEPTANCE_VERDICT: ${{ needs.acceptance.outputs.result && fromJSON(needs.acceptance.outputs.result).verdict }}
+          CODE_VERDICT: ${{ needs.code.outputs.result && fromJSON(needs.code.outputs.result).verdict }}
         run: |
           labels=$(gh pr view "$PR" --json labels --jq '.labels[].name')
+          if [ "$ACCEPTANCE_RESULT" != success ] || [ "$CODE_RESULT" != success ] || [ -z "$ACCEPTANCE_VERDICT" ] || [ -z "$CODE_VERDICT" ]; then
+            gh pr comment "$PR" --body "## レビューが失敗しました
+
+          受け入れ確認: $ACCEPTANCE_RESULT、コードレビュー: $CODE_RESULT
+
+          $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            if grep -qx claude:auto <<< "$labels"; then
+              gh pr edit "$PR" --remove-label claude:auto --add-reviewer "$HUMAN_REVIEWER"
+            fi
+            exit 0
+          fi
           grep -qx claude:auto <<< "$labels" || exit 0
+          verdicts="$ACCEPTANCE_VERDICT $CODE_VERDICT"
           round=$(sed -n 's/^claude:round-//p' <<< "$labels")
-          if [[ "$VERDICTS" == *FIX* && "$VERDICTS" != *SPEC* && "${round:-1}" -lt "$MAX_ROUNDS" ]]; then
+          if [[ "$verdicts" == *FIX* && "$verdicts" != *SPEC* && "${round:-1}" -lt "$MAX_ROUNDS" ]]; then
             gh pr edit "$PR" --add-label claude:fix
           else
             gh pr edit "$PR" --remove-label claude:auto --add-reviewer "$HUMAN_REVIEWER"
@@ -65,13 +112,12 @@ jobs:
       - if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --remove-label "$LABEL"
+        run: gh pr edit "$PR" --remove-label "$LABEL"
 
   fix:
     if: github.event.label.name == 'claude:fix'
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    concurrency: claude-pr-${{ github.event.pull_request.number }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -111,7 +157,6 @@ jobs:
     if: github.event.label.name == 'claude:resolve'
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    concurrency: claude-pr-${{ github.event.pull_request.number }}
     steps:
       - uses: actions/checkout@v7
         with:

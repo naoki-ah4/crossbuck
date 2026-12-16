@@ -11,7 +11,7 @@ on:
 permissions:
   contents: read
   pull-requests: write
-  actions: read
+  checks: read
 
 env:
   LOOP_APP_CLIENT_ID: ${{ vars.LOOP_APP_CLIENT_ID }}
@@ -35,29 +35,13 @@ jobs:
           ref: ${{ env.BRANCH }}
           persist-credentials: false
 
+      # 必須チェック (ci.yml の check) が終わるのを待つ。見つからなければ受け入れ確認担当が自分で実行する
       - id: ci
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sha=$(git rev-parse HEAD)
-          for _ in $(seq 20); do
-            run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$sha" --event pull_request --limit 1 --json databaseId --jq '.[0].databaseId // empty')
-            [ -n "$run" ] && break
-            sleep 30
-          done
-          if [ -z "$run" ]; then
-            echo "$sha の CI が見つかりません"
-            exit 1
-          fi
-          gh run watch "$run" --repo "$GITHUB_REPOSITORY" --interval 30 > /dev/null
-          {
-            echo "result<<EOF"
-            gh run view "$run" --repo "$GITHUB_REPOSITORY" --json url,conclusion,jobs --jq '
-              "CI: \(.conclusion) \(.url)",
-              (.jobs[] | "- \(.name): \(.conclusion)", (.steps[] | select(.conclusion != "success" and .conclusion != "skipped") | "  - \(.name): \(.conclusion)"))'
-            echo EOF
-          } >> "$GITHUB_OUTPUT"
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          gh pr checks "$PR" --repo "$GITHUB_REPOSITORY" --required --watch > /dev/null || true
+          { echo 'result<<EOF'; gh pr checks "$PR" --repo "$GITHUB_REPOSITORY" --required 2>&1 || true; echo EOF; } >> "$GITHUB_OUTPUT"
 
       - id: acceptance
         uses: ./.github/actions/claude
@@ -65,8 +49,7 @@ jobs:
           prompt: acceptance-reviewer.md
           context: |
             PR: ${{ env.PR }}
-            HEAD: ${{ steps.ci.outputs.sha }}
-            ${{ steps.ci.outputs.result }}
+            CI: ${{ steps.ci.outputs.result }}
           model: claude-sonnet-5-5
           schema: '{"type":"object","properties":{"verdict":{"enum":["PASS","FIX","SPEC"]}},"required":["verdict"]}'
 

@@ -67,7 +67,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
         run: |
-          gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name' | grep -qx claude:auto || exit 0
+          labels=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name')
+          grep -qx claude:auto <<< "$labels" || exit 0
           gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --remove-label claude:auto --add-reviewer "$HUMAN_REVIEWER"
           gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "Claude のループが \`$GITHUB_JOB\` ジョブの失敗で止まりました: $RUN_URL"
 
@@ -116,7 +117,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
         run: |
-          gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name' | grep -qx claude:auto || exit 0
+          labels=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name')
+          grep -qx claude:auto <<< "$labels" || exit 0
           gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --remove-label claude:auto --add-reviewer "$HUMAN_REVIEWER"
           gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "Claude のループが \`$GITHUB_JOB\` ジョブの失敗で止まりました: $RUN_URL"
 

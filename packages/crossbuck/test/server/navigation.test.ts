@@ -33,6 +33,7 @@ describe("遷移のリクエスト", () => {
       component: "UserPage",
       layout: "MainLayout",
       props: { id: "42" },
+      documentProps: {},
     });
   });
 

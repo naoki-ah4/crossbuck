@@ -1,7 +1,16 @@
 import { afterEach, beforeEach, vi } from "vitest";
 import { hydrate } from "crossbuck/client";
 import { Hono } from "hono";
-import { createApp, crossbuckNotFoundHandler, type AppOptions, type PageLoaders } from "crossbuck";
+import {
+  createApp,
+  crossbuckNotFoundHandler,
+  type AppOptions,
+  type DocumentComponent,
+  type DocumentPropsResolver,
+  type PageLoaders,
+} from "crossbuck";
+import { unmountHydratedRoot } from "../../src/client-root.js";
+import { TestDocument } from "./document.js";
 
 type RegisteredListener = {
   type: string;
@@ -15,13 +24,24 @@ const isRedirect = (response: Response): boolean =>
 
 const toUrl = (input: string | URL | Request): string => (input instanceof Request ? input.url : String(input));
 
-export type ClientTestOptions = Partial<AppOptions> & {
-  /** 指定すると、createAppで作ったappをHonoのappのこのパスに載せる */
-  basePath?: string;
-};
+type TestDocumentOptions<P extends object> =
+  | { document?: undefined; documentProps?: undefined }
+  | { document: DocumentComponent<P>; documentProps: DocumentPropsResolver<P> };
 
-const createServerApp = (pages: PageLoaders<object>, { basePath, ...options }: ClientTestOptions & AppOptions) => {
-  const app = createApp(pages, options);
+export type ClientTestOptions<P extends object> = Partial<Pick<AppOptions, "root" | "error">> &
+  TestDocumentOptions<P> & {
+    /** 指定すると、createAppで作ったappをHonoのappのこのパスに載せる */
+    basePath?: string;
+  };
+
+const createServerApp = <P extends object>(
+  pages: PageLoaders<object>,
+  root: string,
+  { basePath, error, document, documentProps }: ClientTestOptions<P>,
+) => {
+  const app = document
+    ? createApp(pages, { root, error, document, documentProps })
+    : createApp(pages, { root, error, document: TestDocument });
   if (basePath === undefined) {
     return app;
   }
@@ -31,10 +51,33 @@ const createServerApp = (pages: PageLoaders<object>, { basePath, ...options }: C
   return parent;
 };
 
+const copyAttributes = (from: Element, to: Element) => {
+  for (const name of to.getAttributeNames()) {
+    to.removeAttribute(name);
+  }
+  for (const { name, value } of from.attributes) {
+    to.setAttribute(name, value);
+  }
+};
+
+/** documentの中身をparsedと同じにする。ブラウザの入口はテストがhydrate()を呼ぶので、読み込ませない */
+export const replaceDocumentWith = (parsed: Document) => {
+  for (const script of parsed.querySelectorAll("script[src]")) {
+    script.remove();
+  }
+  copyAttributes(parsed.documentElement, document.documentElement);
+  copyAttributes(parsed.body, document.body);
+  document.head.innerHTML = parsed.head.innerHTML;
+  document.body.innerHTML = parsed.body.innerHTML;
+};
+
 /** pagesから作ったappのfetchをサーバーの代わりにし、ブラウザと同じようにリダイレクトをたどるfetchを各テストに用意する */
-export const createClientTest = (pages: PageLoaders<object>, options: ClientTestOptions = {}) => {
+export const createClientTest = <P extends object = Record<never, never>>(
+  pages: PageLoaders<object>,
+  options: ClientTestOptions<P> = {},
+) => {
   const root = options.root ?? "/pages";
-  const app = createServerApp(pages, { ...options, root });
+  const app = createServerApp(pages, root, options);
   const state: { requests: Request[]; listeners: RegisteredListener[] } = { requests: [], listeners: [] };
 
   const send = async (request: Request, redirectCount: number): Promise<Response> => {
@@ -66,24 +109,27 @@ export const createClientTest = (pages: PageLoaders<object>, options: ClientTest
   });
 
   afterEach(() => {
+    unmountHydratedRoot();
     vi.restoreAllMocks();
     for (const { type, listener } of state.listeners) {
       window.removeEventListener(type, listener);
     }
     vi.unstubAllGlobals();
-    document.body.innerHTML = "";
+    replaceDocumentWith(new DOMParser().parseFromString("<html><head></head><body></body></html>", "text/html"));
     history.replaceState(null, "", "/");
   });
 
   const loadServerHtml = async (path: string): Promise<void> => {
     history.replaceState(null, "", path);
     const html = await (await app.fetch(new Request(location.href))).text();
-    document.body.innerHTML = new DOMParser().parseFromString(html, "text/html").body.innerHTML;
+    replaceDocumentWith(new DOMParser().parseFromString(html, "text/html"));
   };
 
   const open = async (path: string, clientPages: PageLoaders<object> = pages): Promise<void> => {
     await loadServerHtml(path);
-    await hydrate(clientPages, { root, basePath: options.basePath });
+    await (options.document
+      ? hydrate(clientPages, { root, document: options.document, basePath: options.basePath })
+      : hydrate(clientPages, { root, document: TestDocument, basePath: options.basePath }));
   };
 
   const navigationRequests = () =>

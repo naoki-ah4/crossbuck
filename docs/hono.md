@@ -11,9 +11,9 @@
 import { Hono } from "hono";
 import { logger } from "hono/logger";
 import { createApp, crossbuckNotFoundHandler } from "crossbuck";
-import { pages, root } from "./pages";
+import { Document, pages, root } from "./pages";
 
-const crossbuck = createApp(pages, { root });
+const crossbuck = createApp(pages, { root, document: Document });
 
 const app = new Hono();
 app.use(logger());
@@ -55,7 +55,7 @@ app.route("/blog", crossbuck);
 
 ```ts
 // client.ts
-await hydrate(pages, { root, basePath: "/blog" });
+await hydrate(pages, { root, document: Document, basePath: "/blog" });
 ```
 
 - `hydrate()` の `basePath` には、`app.route()` に渡したものと同じパスを渡します

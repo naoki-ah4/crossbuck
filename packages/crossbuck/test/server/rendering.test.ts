@@ -66,7 +66,7 @@ describe("render()の描画", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
     expect(response.headers.get("Vary")).toBe("X-Crossbuck-Navigation");
-    expect(parseHtml(await response.text()).querySelector("#root > main > h1")?.textContent).toBe("<hello>");
+    expect(parseHtml(await response.text()).querySelector("body > main > h1")?.textContent).toBe("<hello>");
   });
 
   test("ブラウザの入口のscriptを入れる", async () => {
@@ -79,6 +79,7 @@ describe("render()の描画", () => {
       component: "HomePage",
       layout: "MainLayout",
       props: { message: "<hello>" },
+      documentProps: {},
     });
   });
 
@@ -88,6 +89,7 @@ describe("render()の描画", () => {
       component: "include[1]",
       layout: "include[0]",
       props: { message: "included" },
+      documentProps: {},
     });
   });
 

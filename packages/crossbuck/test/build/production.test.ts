@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { runBuild } from "../../src/build.js";
-import { modulePreloadHrefs, moduleScriptSources, parseHtml } from "../helpers/html.js";
+import { headStylesheetHrefs, modulePreloadHrefs, moduleScriptSources, parseHtml } from "../helpers/html.js";
 import { moduleShape } from "../helpers/module-shape.js";
 import { readPageData } from "../helpers/page-data.js";
 import { importServerEntry, type ServerEntry } from "../helpers/server-entry.js";
@@ -69,15 +69,26 @@ describe("crossbuck build", () => {
     expect(sources[0]).toMatch(/^\/assets\/client-[\w-]+\.js$/);
   });
 
-  test("HTMLはclient.tsの出力が静的にimportするチャンクをmodulepreloadで先読みさせる", async () => {
-    const importedUrls = await staticImportUrlsOf(await clientEntryUrl());
+  test("HTMLはclient.tsの出力と、それが静的にimportするチャンクをmodulepreloadで先読みさせる", async () => {
+    const entryUrl = await clientEntryUrl();
+    const importedUrls = await staticImportUrlsOf(entryUrl);
     expect(importedUrls).not.toEqual([]);
-    expect(modulePreloadHrefs(await homeDocument()).toSorted()).toEqual(importedUrls.toSorted());
+    expect(modulePreloadHrefs(await homeDocument()).toSorted()).toEqual([entryUrl, ...importedUrls].toSorted());
+  });
+
+  test("HTMLはclient.tsがimportするCSSを<head>で読み込ませる", async () => {
+    const styles = headStylesheetHrefs(await homeDocument());
+    expect(styles).toHaveLength(1);
+    expect(styles[0]).toMatch(/^\/assets\/client-[\w-]+\.css$/);
   });
 
   test("HTMLが指すファイルはすべてクライアントの出力にある", async () => {
     const document = await homeDocument();
-    const referencedUrls = [...moduleScriptSources(document), ...modulePreloadHrefs(document)];
+    const referencedUrls = [
+      ...moduleScriptSources(document),
+      ...modulePreloadHrefs(document),
+      ...headStylesheetHrefs(document),
+    ];
     expect(referencedUrls).not.toEqual([]);
     expect(referencedUrls.filter((url) => !existsSync(clientFile(url)))).toEqual([]);
   });

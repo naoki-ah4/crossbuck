@@ -45,7 +45,7 @@ const assertSupportedOptions = (argument: ESTree.Argument | undefined, file: str
 
 /** pagesのファイルに書いたimport.meta.globのパターンを、書かれたまますべて取り出す */
 export const readPagePatterns = (code: string, file: string): string[] => {
-  const { program, errors } = parseSync(file, code, { lang: "ts" });
+  const { program, errors } = parseSync(file, code, { lang: /\.[jt]sx$/.test(file) ? "tsx" : "ts" });
   const [firstError] = errors;
   if (firstError) {
     throw new Error(`Failed to parse ${file}: ${firstError.message}`);

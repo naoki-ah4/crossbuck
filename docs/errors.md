@@ -4,29 +4,36 @@
 
 エラー画面は `createApp` の `error` で指定します。
 
-```ts
-// pages.ts
+```tsx
+// pages.tsx
+import type { DocumentProps } from "crossbuck";
+
 export const root = "/pages";
 export const pages = import.meta.glob(["/pages/**/*.tsx", "/errors/*.tsx"]);
+export const Document = ({ children }: DocumentProps) => (
+  <html>
+    <body>{children}</body>
+  </html>
+);
 ```
 
 ```ts
 // server.ts
 import { createApp } from "crossbuck";
-import { pages, root } from "./pages";
+import { Document, pages, root } from "./pages";
 
-const app = createApp(pages, { root, error: "/errors/error.tsx" });
+const app = createApp(pages, { root, document: Document, error: "/errors/error.tsx" });
 ```
 
 ```ts
 // client.ts
 import { hydrate } from "crossbuck/client";
-import { pages, root } from "./pages";
+import { Document, pages, root } from "./pages";
 
-await hydrate(pages, { root });
+await hydrate(pages, { root, document: Document });
 ```
 
-- エラー画面のファイルは `pages.ts` の `import.meta.glob` に含め、そのキー(`/errors/error.tsx` のように `/` から始まるパス)を `error` に渡します
+- エラー画面のファイルは `pages.tsx` の `import.meta.glob` に含め、そのキー(`/errors/error.tsx` のように `/` から始まるパス)を `error` に渡します
 
 ## エラー画面のファイル
 
@@ -78,6 +85,8 @@ export const GET = async ({ params }) => {
 ## errorを指定しないとき
 
 `error` を指定しなければ、Crossbuckが用意した簡単なエラー画面を表示します。devでは500のときにスタックトレースも表示します。
+
+どちらのエラー画面も、`createApp` の `document` で包みます([document.md](./document.md))。
 
 エラー画面の中で例外が起きたときも、Crossbuckのエラー画面を500で表示します。
 

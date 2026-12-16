@@ -7,7 +7,7 @@ const source = (file: string) => fileURLToPath(new URL(`../../../src/${file}`, i
 export default defineConfig({
   plugins: [
     crossbuck({
-      pages: "./app/pages.ts",
+      pages: "./app/pages.tsx",
       server: "./app/entry-server.ts",
       client: "./app/entry-client.ts",
       serveClient: process.env.FIXTURE_SERVE_CLIENT !== "false",

@@ -16,6 +16,14 @@ export const more = import.meta.glob<{ GET: unknown }>("./extra/*.tsx", { query:
     expect(readPagePatterns(code, pagesFile)).toEqual(["/pages/**/*.tsx", "/errors/*.tsx", "./extra/*.tsx"]);
   });
 
+  test("pages.tsxに書いたJSXと一緒に読める", () => {
+    const code = `
+export const pages = import.meta.glob("/pages/**/*.tsx")
+export const Document = ({ children }: { children: unknown }) => <html><body>{children}</body></html>
+`;
+    expect(readPagePatterns(code, "/project/pages.tsx")).toEqual(["/pages/**/*.tsx"]);
+  });
+
   test.each([
     ["変数を渡す", "const pattern = '/pages/*.tsx'\nexport const pages = import.meta.glob(pattern)", "string literals"],
     [

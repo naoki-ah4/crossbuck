@@ -5,7 +5,7 @@ import { crossbuck } from "../../../src/vite-plugin.js";
 const source = (file: string) => fileURLToPath(new URL(`../../../src/${file}`, import.meta.url));
 
 export default defineConfig({
-  plugins: [crossbuck({ pages: "./pages.ts", server: "./server.ts", client: "./client.ts" })],
+  plugins: [crossbuck({ pages: "./pages.tsx", server: "./server.ts", client: "./client.ts" })],
   resolve: {
     alias: [
       { find: /^crossbuck\/client$/, replacement: source("client.ts") },

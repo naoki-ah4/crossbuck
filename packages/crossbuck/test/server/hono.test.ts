@@ -10,6 +10,7 @@ import {
   type HandlerContext,
 } from "crossbuck";
 import { page } from "../helpers/app.js";
+import { TestDocument } from "../helpers/document.js";
 import { parseHtml } from "../helpers/html.js";
 
 type AppEnv = { Variables: { user: string } };
@@ -28,7 +29,7 @@ const createBlogApp = () =>
         components: { ErrorPage },
       }),
     },
-    { root: "/pages", error: "/errors/error.tsx" },
+    { root: "/pages", error: "/errors/error.tsx", document: TestDocument },
   );
 
 const createParentApp = () => {

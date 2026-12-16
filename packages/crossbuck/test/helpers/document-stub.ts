@@ -1,1 +1,1 @@
-export const clientEntryTags = '<script type="module" src="/client.ts"></script>';
+export const clientEntry = { modules: ["/client.ts"], preloads: [], styles: [] };

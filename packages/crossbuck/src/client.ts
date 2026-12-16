@@ -10,12 +10,14 @@ import { flushSync } from "react-dom";
 import { hydrateRoot } from "react-dom/client";
 import { TrieRouter } from "hono/router/trie-router";
 import type { PageLoaders } from "./app.js";
+import { hydratedRoot } from "./client-root.js";
+import { requireDocument, type DocumentComponent } from "./document.js";
 import {
+  documentChildren,
   findComponent,
   navigationHeader,
   pageDataElementId,
   parsePageData,
-  rootElementId,
   type PageData,
 } from "./page-module.js";
 import { createRoute, isRouteKey, sortRoutes, toRoutePaths } from "./routes.js";
@@ -92,13 +94,21 @@ const loadViewFrom = async <M>(
   return { pageData, component, layout, pageInstanceKey: toPageInstanceKey(url) };
 };
 
-const Root = () => {
+type RootProps = {
+  document: DocumentComponent<object>;
+  /** 最初のHTMLに埋め込まれていたページデータ。ハイドレートで同じものを描画する */
+  initialPageDataText: string;
+};
+
+const Root = ({ document: documentComponent, initialPageDataText }: RootProps) => {
   const view = useSyncExternalStore(viewStore.subscribe, viewStore.get, viewStore.get);
   if (!view) {
     return null;
   }
   const element = createElement(view.component, { key: view.pageInstanceKey, ...view.pageData.props });
-  return view.layout ? createElement(view.layout, null, element) : element;
+  const content = view.layout ? createElement(view.layout, null, element) : element;
+  const children = documentChildren(null, initialPageDataText, content);
+  return createElement(documentComponent, { ...view.pageData.documentProps, children });
 };
 
 const parsePageDataJson = (text: string): PageData | undefined => {
@@ -109,13 +119,13 @@ const parsePageDataJson = (text: string): PageData | undefined => {
   }
 };
 
-const readInitialPageData = (): PageData => {
+const readInitialPageData = (): { pageData: PageData; text: string } => {
   const text = document.getElementById(pageDataElementId)?.textContent;
   const pageData = text ? parsePageDataJson(text) : undefined;
-  if (!pageData) {
+  if (!text || !pageData) {
     throw new Error(`The content of #${pageDataElementId} is invalid`);
   }
-  return pageData;
+  return { pageData, text };
 };
 
 type NavigationResult =
@@ -238,14 +248,16 @@ export const Link = ({ onClick, ...props }: LinkProps) =>
     },
   });
 
-const HydrationRoot = ({ onHydrated }: { onHydrated: () => void }) => {
+const HydrationRoot = ({ onHydrated, ...rootProps }: RootProps & { onHydrated: () => void }) => {
   useEffect(() => onHydrated(), [onHydrated]);
-  return createElement(Root);
+  return createElement(Root, rootProps);
 };
 
-export type HydrateOptions = {
+export type HydrateOptions<P extends object = Record<never, never>> = {
   /** パスを持つページを置くディレクトリ。createAppのrootと同じものを渡す */
   root: string;
+  /** createAppに渡したものと同じDocument */
+  document: DocumentComponent<P>;
   /** createAppで作ったappを載せたパス。app.route()に渡すものと同じものを渡す */
   basePath?: string;
 };
@@ -276,18 +288,26 @@ const createPageMatcher = (keys: readonly string[], root: string, basePath: stri
 };
 
 /** ページをハイドレートし、最初の描画が確定したら解決する */
-export const hydrate = async <M>(pages: PageLoaders<M>, { root, basePath = "" }: HydrateOptions): Promise<void> => {
+export const hydrate = async <M, P extends object = Record<never, never>>(
+  pages: PageLoaders<M>,
+  { root, document: documentOption, basePath = "" }: HydrateOptions<P>,
+): Promise<void> => {
+  const documentComponent = requireDocument(documentOption, "hydrate");
   const pageLoaders = new Map(Object.entries(pages));
   runtime.loadView = (pageData, url) => loadViewFrom(pageLoaders, pageData, url);
   runtime.hasPage = createPageMatcher([...pageLoaders.keys()], root, basePath);
-  const rootElement = document.getElementById(rootElementId);
-  if (!rootElement) {
-    throw new Error(`#${rootElementId} was not found`);
-  }
-  viewStore.set(await runtime.loadView(readInitialPageData(), location.href));
+  const initialPageData = readInitialPageData();
+  viewStore.set(await runtime.loadView(initialPageData.pageData, location.href));
   history.scrollRestoration = "manual";
   window.addEventListener("popstate", (event) => void handlePopState(event));
   await new Promise<void>((resolve) => {
-    hydrateRoot(rootElement, createElement(HydrationRoot, { onHydrated: resolve }));
+    hydratedRoot.current = hydrateRoot(
+      document,
+      createElement(HydrationRoot, {
+        document: documentComponent,
+        initialPageDataText: initialPageData.text,
+        onHydrated: resolve,
+      }),
+    );
   });
 };

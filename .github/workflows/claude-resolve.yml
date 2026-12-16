@@ -1,0 +1,82 @@
+# claude:resolve: デフォルトブランチを取り込む。claude:automerge があり確信があれば auto-merge を有効にする
+# コンフリクト中の PR では pull_request のワークフローが動かないので pull_request_target で動かす
+# PR のコードをチェックアウトして動かすので、同じリポジトリの PR で、書き込み権限のある人が付けたときだけ動かす
+name: Claude Resolve
+
+on:
+  pull_request_target:
+    types: [labeled]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+env:
+  LOOP_APP_CLIENT_ID: ${{ vars.LOOP_APP_CLIENT_ID }}
+  LOOP_APP_PRIVATE_KEY: ${{ secrets.LOOP_APP_PRIVATE_KEY }}
+  CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+  PR: ${{ github.event.pull_request.number }}
+  BRANCH: ${{ github.event.pull_request.head.ref }}
+  LABEL: ${{ github.event.label.name }}
+
+jobs:
+  resolve:
+    if: github.event.label.name == 'claude:resolve'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    concurrency: claude-pr-${{ github.event.pull_request.number }}
+    steps:
+      - name: 起動してよいかを確かめる
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          SENDER: ${{ github.event.sender.login }}
+        run: |
+          permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$SENDER/permission" --jq .permission 2> /dev/null) || permission=none
+          if [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            reason="フォークの PR ($HEAD_REPO) なので、コンフリクトの解消を始めませんでした"
+          elif [ "$permission" != admin ] && [ "$permission" != write ]; then
+            reason="ラベルを付けた $SENDER の権限が $permission で、書き込み権限がないので、コンフリクトの解消を始めませんでした"
+          else
+            echo "$SENDER ($permission) が付けた $LABEL で、コンフリクトの解消を始めます" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "$reason" | tee -a "$GITHUB_STEP_SUMMARY"
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "## コンフリクト解消を止めました
+
+          $reason"
+          exit 1
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.BRANCH }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: resolver
+        uses: ./.github/actions/claude
+        with:
+          prompt: conflict-resolver.md
+          context: |
+            PR: ${{ env.PR }}
+            デフォルトブランチ: ${{ github.event.repository.default_branch }}
+          schema: '{"type":"object","properties":{"confident":{"type":"boolean"}},"required":["confident"]}'
+
+      - env:
+          GH_TOKEN: ${{ steps.resolver.outputs.token }}
+          CONFIDENT: ${{ fromJSON(steps.resolver.outputs.result).confident }}
+        run: |
+          if git grep -nE '^(<<<<<<<|>>>>>>>) ' HEAD; then
+            echo "衝突のマーカーが残っています"
+            exit 1
+          fi
+          git push origin "HEAD:$BRANCH"
+          labels=$(gh pr view "$PR" --json labels --jq '.labels[].name')
+          if [ "$CONFIDENT" = true ] && grep -qx claude:automerge <<< "$labels"; then
+            gh pr merge "$PR" --auto --squash
+          fi
+
+      - if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --remove-label "$LABEL"

@@ -31,6 +31,7 @@ type View = {
 
 type HistoryState = {
   scrollY: number;
+  entryKey?: string;
 };
 
 type NavigateOptions = {
@@ -134,7 +135,8 @@ type NavigationResult =
   | { kind: "reload" };
 
 type NavigationSteps = {
-  commitHistory: (finalUrl: string) => void;
+  /** 履歴に書き込めたかを返す。Navigation APIのnavigateイベントで止められるとfalse */
+  commitHistory: (finalUrl: string) => boolean;
   reload: () => void;
   scrollY: number;
 };
@@ -172,7 +174,9 @@ const runNavigation = async (url: string, { commitHistory, reload, scrollY }: Na
     reload();
     return;
   }
-  commitHistory(result.url);
+  if (!commitHistory(result.url)) {
+    return;
+  }
   if (result.kind === "document") {
     replaceDocument(result.html);
     return;
@@ -180,6 +184,13 @@ const runNavigation = async (url: string, { commitHistory, reload, scrollY }: Na
   flushSync(() => viewStore.set(result.view));
   window.scrollTo(0, scrollY);
 };
+
+const createHistoryEntryKey = (): string => `${Date.now()}-${Math.random()}`;
+
+const readHistoryEntryKey = <T>(state: T): string | undefined =>
+  typeof state === "object" && state !== null && "entryKey" in state && typeof state.entryKey === "string"
+    ? state.entryKey
+    : undefined;
 
 const rememberScrollPosition = () => {
   const state: HistoryState = { scrollY: window.scrollY };
@@ -194,12 +205,13 @@ export const navigate = async (url: string, { replace = false }: NavigateOptions
   rememberScrollPosition();
   await runNavigation(url, {
     commitHistory: (finalUrl) => {
-      const state: HistoryState = { scrollY: 0 };
+      const state: HistoryState = { scrollY: 0, entryKey: createHistoryEntryKey() };
       if (replace) {
         history.replaceState(state, "", finalUrl);
       } else {
         history.pushState(state, "", finalUrl);
       }
+      return readHistoryEntryKey(history.state) === state.entryKey;
     },
     reload: () => location.assign(url),
     scrollY: 0,
@@ -213,7 +225,7 @@ const readScrollY = <T>(state: T): number =>
 
 const handlePopState = (event: PopStateEvent) =>
   runNavigation(location.href, {
-    commitHistory: () => undefined,
+    commitHistory: () => true,
     reload: () => location.reload(),
     scrollY: readScrollY(event.state),
   });

@@ -132,7 +132,8 @@ const readInitialPageData = (): { pageData: PageData; text: string } => {
 type NavigationResult =
   | { kind: "page"; view: View; url: string }
   | { kind: "document"; html: string; url: string }
-  | { kind: "reload" };
+  | { kind: "reload" }
+  | { kind: "failed" };
 
 type NavigationSteps = {
   /** 履歴に書き込めたかを返す。Navigation APIのnavigateイベントで止められるとfalse */
@@ -164,10 +165,16 @@ const replaceDocument = (html: string) => {
   window.addEventListener("popstate", () => location.reload());
 };
 
+const failedNavigation: NavigationResult = { kind: "failed" };
+
 const runNavigation = async (url: string, { commitHistory, reload, scrollY }: NavigationSteps): Promise<void> => {
   const navigationId = ++runtime.latestNavigationId;
-  const result = await requestNavigation(url);
+  const result = await requestNavigation(url).catch(() => failedNavigation);
   if (navigationId !== runtime.latestNavigationId) {
+    return;
+  }
+  if (result.kind === "failed") {
+    location.assign(url);
     return;
   }
   if (result.kind === "reload") {

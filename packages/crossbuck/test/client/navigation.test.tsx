@@ -234,6 +234,45 @@ describe("ページ以外への遷移", () => {
   });
 });
 
+describe("遷移の失敗", () => {
+  const failFetch = () => vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
+
+  test("fetchが失敗したら、遷移先のURLをブラウザで開き直す", async () => {
+    await open("/users/1");
+    const documentNavigation = stubDocumentNavigation();
+    failFetch();
+    await navigate("/users/2");
+    expect(documentNavigation.assign).toHaveBeenCalledWith("/users/2");
+    expect(heading()).toBe("user 1");
+    expect(location.pathname).toBe("/users/1");
+  });
+
+  test("ページのモジュールを読み込めなければ、遷移先のURLをブラウザで開き直す", async () => {
+    const failingClientPages = {
+      "/pages/users/[id].tsx": page({
+        GET: () => render(UserPage, { id: "1" }, { layout: MainLayout }),
+        components: { UserPage, MainLayout },
+      }),
+      "/pages/other.tsx": () => Promise.reject(new TypeError("Failed to fetch dynamically imported module")),
+    };
+    await open("/users/1", failingClientPages);
+    const documentNavigation = stubDocumentNavigation();
+    await navigate("/other");
+    expect(documentNavigation.assign).toHaveBeenCalledWith("/other");
+    expect(heading()).toBe("user 1");
+    expect(location.pathname).toBe("/users/1");
+  });
+
+  test("戻るでfetchが失敗したら、戻った先のURLをブラウザで開き直す", async () => {
+    await open("/users/1");
+    await navigate("/users/2");
+    const documentNavigation = stubDocumentNavigation();
+    failFetch();
+    history.back();
+    await vi.waitFor(() => expect(documentNavigation.assign).toHaveBeenCalledWith(`${location.origin}/users/1`));
+  });
+});
+
 describe("戻ると進む", () => {
   test("戻るで前のページをもう一度受け取って描画する", async () => {
     await open("/users/1");

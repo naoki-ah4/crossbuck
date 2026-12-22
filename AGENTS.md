@@ -73,6 +73,20 @@ pnpm のワークスペースです。
 - typescript-eslint が TypeScript 7 に対応していないため、`tools/eslint-config` の中だけ TypeScript 6 を使います
 - `examples/` はパッケージのビルドした出力を使います。パッケージのソースを変えたら、先にパッケージをビルドしてください
 
+## リリース
+
+`crossbuck` と `create-crossbuck` は、いつも同じバージョンで公開します。`create-crossbuck` が、自分と同じバージョンのタグからテンプレートを取り、同じバージョンの `crossbuck` を入れるためです。
+
+1. 次のコマンドで両方のバージョンを上げ、PR を作って `main` にマージする
+
+   ```sh
+   pnpm --filter "./packages/*" exec npm version 0.0.1 --no-git-tag-version
+   ```
+
+2. GitHub の Releases で、`main` に `v0.0.1` のようなタグを新しく作って公開する
+
+タグができると `.github/workflows/release.yml` が npm に公開します。途中で失敗したら、そのジョブを再実行してください。公開済みのパッケージは飛ばされます。
+
 ## ドキュメント
 
 - `docs/` と `README.md` は日本語で書きます

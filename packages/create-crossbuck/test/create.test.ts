@@ -56,12 +56,12 @@ describe("isLocalTemplate", () => {
 });
 
 describe("createProject", () => {
-  it("main のアーカイブから examples/<名前> を取り出す", async () => {
+  it("create-crossbuck と同じバージョンのタグのアーカイブから examples/<名前> を取り出す", async () => {
     const archive = archiveOf({
-      "crossbuck-main/examples/basic-node/package.json": packageJson,
-      "crossbuck-main/examples/basic-node/pages/index.tsx": "page",
-      "crossbuck-main/examples/other/package.json": "{}",
-      "crossbuck-main/README.md": "readme",
+      "crossbuck-1.2.3/examples/basic-node/package.json": packageJson,
+      "crossbuck-1.2.3/examples/basic-node/pages/index.tsx": "page",
+      "crossbuck-1.2.3/examples/other/package.json": "{}",
+      "crossbuck-1.2.3/README.md": "readme",
     });
     const fetchMock = vi.fn<typeof fetch>(async () => new Response(archive));
     vi.stubGlobal("fetch", fetchMock);
@@ -69,7 +69,7 @@ describe("createProject", () => {
 
     await createProject({ directory, template: "basic-node", version: "1.2.3" });
 
-    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("/naoki-ah4/crossbuck/tar.gz/refs/heads/main"));
+    expect(fetchMock).toHaveBeenCalledWith("https://codeload.github.com/naoki-ah4/crossbuck/tar.gz/refs/tags/v1.2.3");
     expect(await readFile(join(directory, "pages/index.tsx"), "utf8")).toBe("page");
     expect(await readPackageJson(directory)).toEqual({
       name: "my-app",
@@ -81,12 +81,24 @@ describe("createProject", () => {
   it("存在しないテンプレートはエラーにする", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => new Response(archiveOf({ "crossbuck-main/examples/basic-node/package.json": packageJson }))),
+      vi.fn(async () => new Response(archiveOf({ "crossbuck-1.0.0/examples/basic-node/package.json": packageJson }))),
     );
 
     const directory = join(await makeRoot(), "app");
 
     await expect(createProject({ directory, template: "nothing", version: "1.0.0" })).rejects.toThrow("nothing");
+  });
+
+  it("タグのアーカイブを取得できなければ、バージョンを示してエラーにする", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("", { status: 404, statusText: "Not Found" })),
+    );
+    const directory = join(await makeRoot(), "app");
+
+    await expect(createProject({ directory, template: "basic-node", version: "1.0.0" })).rejects.toThrow(
+      "v1.0.0 のテンプレートの取得に失敗しました: 404 Not Found",
+    );
   });
 
   it("ローカルのテンプレートを使い、node_modules や Workers の生成ファイルは写さない", async () => {

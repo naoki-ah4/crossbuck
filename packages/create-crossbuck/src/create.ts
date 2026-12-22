@@ -4,7 +4,9 @@ import * as v from "valibot";
 import { extractTarGz } from "./tar.js";
 
 export const defaultTemplate = "basic-node";
-const archiveUrl = "https://codeload.github.com/naoki-ah4/crossbuck/tar.gz/refs/heads/main";
+/** create-crossbuck と同じバージョンのタグ `v<version>` のアーカイブ */
+export const archiveUrl = (version: string) =>
+  "https://codeload.github.com/naoki-ah4/crossbuck/tar.gz/refs/tags/v" + version;
 const ignoredLocalEntries = new Set(["node_modules", "dist", ".wrangler"]);
 
 export type CreateOptions = {
@@ -44,12 +46,16 @@ const copyLocalTemplate = async (template: string, directory: string) => {
   });
 };
 
-const downloadTemplate = async (template: string, directory: string) => {
+const downloadTemplate = async (template: string, directory: string, version: string) => {
   if (!/^[\w.-]+$/.test(template) || template === "." || template === "..") {
     throw new Error("テンプレート名が不正です: " + template);
   }
-  const response = await fetch(archiveUrl);
-  if (!response.ok) throw new Error("テンプレートの取得に失敗しました: " + response.status + " " + response.statusText);
+  const response = await fetch(archiveUrl(version));
+  if (!response.ok) {
+    throw new Error(
+      "v" + version + " のテンプレートの取得に失敗しました: " + response.status + " " + response.statusText,
+    );
+  }
   const archive = new Uint8Array(await response.arrayBuffer());
   const found = await extractTarGz(archive, "examples/" + template, directory);
   if (!found) throw new Error("テンプレート " + template + " が見つかりません");
@@ -74,7 +80,7 @@ export const createProject = async ({ directory, template, version }: CreateOpti
   await mkdir(target, { recursive: true });
 
   if (isLocalTemplate(template)) await copyLocalTemplate(template, target);
-  else await downloadTemplate(template, target);
+  else await downloadTemplate(template, target, version);
 
   const packageJsonPath = resolve(target, "package.json");
   const source = await readFile(packageJsonPath, "utf8");

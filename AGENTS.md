@@ -17,14 +17,14 @@ Crossbuck は「普通に書ける React フレームワーク」です。RSC �
 
 pnpm のワークスペースです。
 
-| 場所                        | 内容                                                                               |
-| --------------------------- | ---------------------------------------------------------------------------------- |
-| `packages/crossbuck`        | フレームワーク本体。npm に公開するパッケージ                                       |
-| `packages/create-crossbuck` | `npm create crossbuck` でプロジェクトを作るパッケージ                              |
-| `examples/`                 | Crossbuck を使うアプリの例                                                         |
-| `tools/`                    | リポジトリの開発で使う設定。`tools/eslint-config` は ESLint の設定とカスタムルール |
-| `docs/`                     | 利用者向けのドキュメント                                                           |
-| `README.md`                 | Crossbuck の原則と書き方の例                                                       |
+| 場所                        | 内容                                                                                               |
+| --------------------------- | -------------------------------------------------------------------------------------------------- |
+| `packages/crossbuck`        | フレームワーク本体。npm に公開するパッケージ                                                       |
+| `packages/create-crossbuck` | `npm create crossbuck` でプロジェクトを作るパッケージ                                              |
+| `examples/`                 | Crossbuck を使うアプリの例                                                                         |
+| `tools/`                    | リポジトリの開発で使う設定。`tools/eslint-config` は ESLint の設定とカスタムルール                 |
+| `docs/`                     | 利用者向けのドキュメント                                                                           |
+| `README.md`                 | Crossbuck の原則と書き方の例。実体は `packages/crossbuck/README.md` で、ルートはシンボリックリンク |
 
 ### packages/crossbuck
 

@@ -139,7 +139,17 @@ type NavigationSteps = {
   /** 履歴に書き込めたかを返す。Navigation APIのnavigateイベントで止められるとfalse */
   commitHistory: (finalUrl: string) => boolean;
   reload: () => void;
-  scrollY: number;
+  /** 描画したあとのスクロール。finalUrlは履歴に書き込んだURL */
+  scroll: (finalUrl: string) => void;
+};
+
+/** fetchの応答のURLにはハッシュが付かないので、リダイレクト先にハッシュがなければ、遷移を始めたURLのハッシュを付ける */
+const withRequestedHash = (responseUrl: string, requestedUrl: string): string => {
+  const finalUrl = new URL(responseUrl, location.href);
+  if (finalUrl.hash === "") {
+    finalUrl.hash = new URL(requestedUrl, location.href).hash;
+  }
+  return finalUrl.href;
 };
 
 const requestNavigation = async (url: string): Promise<NavigationResult> => {
@@ -150,10 +160,10 @@ const requestNavigation = async (url: string): Promise<NavigationResult> => {
   if (response.headers.has(navigationHeader)) {
     const pageData = parsePageData(await response.json());
     const view = pageData ? await runtime.loadView?.(pageData, response.url) : undefined;
-    return view ? { kind: "page", view, url: response.url } : { kind: "reload" };
+    return view ? { kind: "page", view, url: withRequestedHash(response.url, url) } : { kind: "reload" };
   }
   if (response.headers.get("Content-Type")?.startsWith("text/html")) {
-    return { kind: "document", html: await response.text(), url: response.url };
+    return { kind: "document", html: await response.text(), url: withRequestedHash(response.url, url) };
   }
   return { kind: "reload" };
 };
@@ -167,7 +177,7 @@ const replaceDocument = (html: string) => {
 
 const failedNavigation: NavigationResult = { kind: "failed" };
 
-const runNavigation = async (url: string, { commitHistory, reload, scrollY }: NavigationSteps): Promise<void> => {
+const runNavigation = async (url: string, { commitHistory, reload, scroll }: NavigationSteps): Promise<void> => {
   const navigationId = ++runtime.latestNavigationId;
   const result = await requestNavigation(url).catch(() => failedNavigation);
   if (navigationId !== runtime.latestNavigationId) {
@@ -189,7 +199,26 @@ const runNavigation = async (url: string, { commitHistory, reload, scrollY }: Na
     return;
   }
   flushSync(() => viewStore.set(result.view));
-  window.scrollTo(0, scrollY);
+  scroll(result.url);
+};
+
+const decodeHash = (hash: string): string => {
+  try {
+    return decodeURIComponent(hash.slice(1));
+  } catch {
+    return hash.slice(1);
+  }
+};
+
+/** URLのハッシュと同じidの要素があればそこを、なければページの一番上を表示する */
+const scrollToHashOrTop = (finalUrl: string) => {
+  const { hash } = new URL(finalUrl, location.href);
+  const target = hash === "" ? null : document.getElementById(decodeHash(hash));
+  if (target) {
+    target.scrollIntoView();
+  } else {
+    window.scrollTo(0, 0);
+  }
 };
 
 const createHistoryEntryKey = (): string => `${Date.now()}-${Math.random()}`;
@@ -221,7 +250,7 @@ export const navigate = async (url: string, { replace = false }: NavigateOptions
       return readHistoryEntryKey(history.state) === state.entryKey;
     },
     reload: () => location.assign(url),
-    scrollY: 0,
+    scroll: scrollToHashOrTop,
   });
 };
 
@@ -234,7 +263,7 @@ const handlePopState = (event: PopStateEvent) =>
   runNavigation(location.href, {
     commitHistory: () => true,
     reload: () => location.reload(),
-    scrollY: readScrollY(event.state),
+    scroll: () => window.scrollTo(0, readScrollY(event.state)),
   });
 
 const isPlainLeftClick = (event: MouseEvent<HTMLAnchorElement>): boolean =>

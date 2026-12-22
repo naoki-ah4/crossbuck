@@ -30,6 +30,14 @@ const UserPage = ({ id }: { id: string }) => (
 
 const OtherPage = () => <h1>other</h1>;
 
+const GuidePage = () => (
+  <article>
+    <h1>guide</h1>
+    <h2 id="install">install</h2>
+    <h2 id="使い方">使い方</h2>
+  </article>
+);
+
 const slowResponses = { release: new Map<string, () => void>() };
 
 const waitForRelease = (id: string) =>
@@ -54,6 +62,11 @@ const { open, navigationRequests, requests } = createClientTest({
     },
     components: { UserPage, MainLayout },
   }),
+  "/pages/guide.tsx": page({
+    GET: () => render(GuidePage, {}),
+    components: { GuidePage },
+  }),
+  "/pages/old-guide.tsx": page({ GET: () => redirect("/guide") }),
   "/pages/api.tsx": page({ GET: () => json({ ok: true }) }),
   "/pages/plain.tsx": page({
     GET: () =>
@@ -270,6 +283,45 @@ describe("遷移の失敗", () => {
     failFetch();
     history.back();
     await vi.waitFor(() => expect(documentNavigation.assign).toHaveBeenCalledWith(`${location.origin}/users/1`));
+  });
+});
+
+describe("ハッシュ付きのURLへの遷移", () => {
+  const spyScrollIntoView = () => vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => undefined);
+
+  test("ハッシュをURLに残し、同じidの要素までスクロールする", async () => {
+    await open("/users/1");
+    const scrollIntoView = spyScrollIntoView();
+    await navigate("/guide#install");
+    expect(location.pathname).toBe("/guide");
+    expect(location.hash).toBe("#install");
+    expect(scrollIntoView.mock.contexts).toEqual([document.getElementById("install")]);
+  });
+
+  test("パーセントエンコードしたハッシュは、デコードしたidの要素を探す", async () => {
+    await open("/users/1");
+    const scrollIntoView = spyScrollIntoView();
+    await navigate(`/guide#${encodeURIComponent("使い方")}`);
+    expect(scrollIntoView.mock.contexts).toEqual([document.getElementById("使い方")]);
+  });
+
+  test("リダイレクトしても、リダイレクト先にハッシュがなければ元のハッシュを残す", async () => {
+    await open("/users/1");
+    const scrollIntoView = spyScrollIntoView();
+    await navigate("/old-guide#install");
+    expect(location.pathname).toBe("/guide");
+    expect(location.hash).toBe("#install");
+    expect(scrollIntoView.mock.contexts).toEqual([document.getElementById("install")]);
+  });
+
+  test("同じidの要素がなければ、ページの一番上を表示する", async () => {
+    await open("/users/1");
+    const scrollIntoView = spyScrollIntoView();
+    const scrollTo = vi.spyOn(window, "scrollTo");
+    await navigate("/guide#nope");
+    expect(location.hash).toBe("#nope");
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
   });
 });
 

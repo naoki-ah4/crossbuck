@@ -2,6 +2,12 @@
   "name": "crossbuck",
   "version": "0.0.0",
   "description": "普通に書けるReactフレームワーク。RSCなし、暗黙動作なし。",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/naoki-ah4/crossbuck.git",
+    "directory": "packages/crossbuck"
+  },
   "bin": {
     "crossbuck": "./dist/cli.js"
   },

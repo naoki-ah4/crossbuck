@@ -74,6 +74,19 @@ export const rewritePackageJson = (source: string, name: string, version: string
   return JSON.stringify(rewritten, null, 2) + "\n";
 };
 
+/** JSONC のコメントや書式を残すため、`"name"` の値だけを文字列で置き換える */
+export const rewriteWranglerConfig = (source: string, name: string) =>
+  source.replace(/"name"\s*:\s*"(?:[^"\\]|\\.)*"/, () => '"name": ' + JSON.stringify(name));
+
+const rewriteWranglerConfigIfExists = async (target: string, name: string) => {
+  const wranglerConfigPath = resolve(target, "wrangler.jsonc");
+  const source = await readFile(wranglerConfigPath, "utf8").catch((error: Error & { code?: string }) => {
+    if (error.code === "ENOENT") return undefined;
+    throw error;
+  });
+  if (source !== undefined) await writeFile(wranglerConfigPath, rewriteWranglerConfig(source, name));
+};
+
 export const createProject = async ({ directory, template, version }: CreateOptions) => {
   const target = resolve(directory);
   await assertEmptyDirectory(target);
@@ -85,4 +98,5 @@ export const createProject = async ({ directory, template, version }: CreateOpti
   const packageJsonPath = resolve(target, "package.json");
   const source = await readFile(packageJsonPath, "utf8");
   await writeFile(packageJsonPath, rewritePackageJson(source, basename(target), version));
+  await rewriteWranglerConfigIfExists(target, basename(target));
 };

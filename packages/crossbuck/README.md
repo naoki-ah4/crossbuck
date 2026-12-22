@@ -52,6 +52,18 @@ npm install -D vite typescript @types/react @types/react-dom
 
 使い方と細かい挙動は [docs](https://github.com/naoki-ah4/crossbuck/blob/main/docs/README.md) にまとめています。
 
+## 名前の由来
+
+crossbuckは、踏切に立っているX字の警標のことです。
+
+`render()` を呼んで描画するやり方や、HTTPメソッドごとにハンドラを書くやり方は、Ruby on Railsから借りました。Railsの線路とReactの道路が交わる場所、という意味で踏切の名前を付けています。
+
+ただし、Railsの「設定より規約」は借りていません。踏切では、警報が鳴り、遮断機が下り、何が起きるかが誰にでも見えます。Crossbuckも同じで、起きることはすべて書いてあります。
+
+## 開発
+
+Node.jsで動かし、Viteを基盤にします。このリポジトリの開発にはpnpmを使います。
+
 ## ライセンス
 
 [MIT](https://github.com/naoki-ah4/crossbuck/blob/main/LICENSE)

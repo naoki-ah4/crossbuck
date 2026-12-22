@@ -6,7 +6,7 @@
 npm create crossbuck@latest my-app
 ```
 
-テンプレートはGitHubの `main` ブランチにある [`examples/`](https://github.com/naoki-ah4/crossbuck/tree/main/examples) から取得します。省略すると `examples/basic-node` を使います。`my-app` は空のディレクトリか、まだないディレクトリを指定してください。
+テンプレートは、GitHubにある [`examples/`](https://github.com/naoki-ah4/crossbuck/tree/main/examples) を、`create-crossbuck` と同じバージョンのタグ(`v0.0.0` など)から取得します。省略すると `examples/basic-node` を使います。`my-app` は空のディレクトリか、まだないディレクトリを指定してください。
 
 `--template` で別のテンプレートを選べます。`./`、`../`、`/` で始まる値はローカルのディレクトリとして扱います。
 

@@ -37,7 +37,7 @@ export default app;
 
 ```ts
 // pages/me.tsx
-import type { Handler } from "crossbuck";
+import { render, type Handler } from "crossbuck";
 
 type AppEnv = { Variables: { user: User } };
 

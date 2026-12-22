@@ -4,6 +4,8 @@
 
 ## 1. プロジェクトを作る
 
+Node.js 24以上が必要です。
+
 ```sh
 npm create crossbuck@latest my-app
 cd my-app
@@ -52,9 +54,9 @@ const AboutPage = () => <h1>About</h1>;
 
 ```tsx
 // pages/hello/[name].tsx
-import { render } from "crossbuck";
+import { render, type Handler } from "crossbuck";
 
-export const GET = ({ params }: { params: Record<string, string> }) => render(HelloPage, { name: params.name ?? "" });
+export const GET: Handler = ({ params }) => render(HelloPage, { name: params.name ?? "" });
 
 const HelloPage = ({ name }: { name: string }) => <h1>Hello, {name}!</h1>;
 ```
@@ -83,6 +85,7 @@ export const MainLayout = ({ children }: { children: ReactNode }) => (
 各ページの `render()` で、このレイアウトを指定します。
 
 ```tsx
+// pages/about.tsx
 import { MainLayout } from "../layouts/main";
 
 export const GET = () => render(AboutPage, {}, { layout: MainLayout });

@@ -81,7 +81,7 @@ export default createApp(pages, {
 ページやレイアウトに書いた `<title>` と `<meta>` は、Reactが `<head>` に出します。
 
 ```tsx
-const UserPage = ({ user }) => (
+const UserPage = ({ user }: { user: User }) => (
   <>
     <title>{user.name}</title>
     <meta name="description" content={user.bio} />

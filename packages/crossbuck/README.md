@@ -42,11 +42,22 @@ const UserPage = ({ user, errors }) => {
 Node.js 24以上が必要です。
 
 ```sh
+npm create crossbuck@latest my-app
+cd my-app
+npm install
+npm run dev
+```
+
+`http://localhost:3000` で最初のページが表示されます。続きは [はじめに](https://github.com/naoki-ah4/crossbuck/blob/main/docs/getting-started.md) を、テンプレートの選び方は [インストール](https://github.com/naoki-ah4/crossbuck/blob/main/docs/installation.md) を読んでください。
+
+### 手動で用意する
+
+```sh
 npm install crossbuck hono react react-dom
 npm install -D vite typescript @types/react @types/react-dom
 ```
 
-続きの設定と最初のページの書き方は、[インストール](https://github.com/naoki-ah4/crossbuck/blob/main/docs/installation.md#手動で用意する) にあります。
+続きの設定と最初のページの書き方は、[手動で用意する](https://github.com/naoki-ah4/crossbuck/blob/main/docs/installation.md#手動で用意する) にあります。
 
 ## ドキュメント
 

@@ -14,7 +14,7 @@ cd my-app
 npm install
 ```
 
-テンプレートでは Worker 名を `package.json` のプロジェクト名から決めます。デプロイ前に既存の Worker と名前が重ならないか確認し、必要なら `wrangler.jsonc` に `name` を指定してからビルドしてください。同じ名前を指定すると既存の Worker が更新されます。
+テンプレートから作ると、`wrangler.jsonc` の `name` (Worker 名) にディレクトリ名が入ります。デプロイ前に既存の Worker と名前が重ならないか確認し、必要なら `name` を変えてからビルドしてください。同じ名前を指定すると既存の Worker が更新されます。
 
 既存のプロジェクトに追加するときは、次のようにインストールします。
 
@@ -44,6 +44,7 @@ export default defineConfig(({ command }) => ({
 ```jsonc
 // wrangler.jsonc
 {
+  "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "my-app",
   "main": "./server.ts",
   "compatibility_date": "2026-11-01",

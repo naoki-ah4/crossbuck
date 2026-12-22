@@ -67,9 +67,7 @@ npm install -D vite typescript @types/react @types/react-dom
 
 crossbuckは、踏切に立っているX字の警標のことです。
 
-`render()` を呼んで描画するやり方や、HTTPメソッドごとにハンドラを書くやり方は、Ruby on Railsから借りました。Railsの線路とReactの道路が交わる場所、という意味で踏切の名前を付けています。
-
-ただし、Railsの「設定より規約」は借りていません。踏切では、警報が鳴り、遮断機が下り、何が起きるかが誰にでも見えます。Crossbuckも同じで、起きることはすべて書いてあります。
+踏切では、警報が鳴り、遮断機が下り、何が起きるかが誰にでも見えます。Crossbuckも同じで、起きることはすべて書いてあります。
 
 ## 開発
 

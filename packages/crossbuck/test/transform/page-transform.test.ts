@@ -225,6 +225,19 @@ const Page = () => text;
     expect(() => toClient(code)).toThrow("node:fs");
   });
 
+  test("TSXでNodeの組み込みモジュールから型だけをimportしても、取り除いてエラーにしない", () => {
+    const code = `
+import { render } from "crossbuck";
+import type { Stats } from "node:fs";
+import { type IncomingMessage } from "node:http";
+export const GET = (request: IncomingMessage): Stats | void => { render(Page, {}); };
+const Page = () => <p />;
+`;
+    const shape = moduleShape(transformPageModule("/project/pages/example.tsx", code, "client"));
+    expect(shape.syntaxErrors).toEqual([]);
+    expect(shape.imports).toEqual({});
+  });
+
   test("ハンドラだけのページは何もimport・export・宣言しない", () => {
     const code = `
 import { json } from "crossbuck";

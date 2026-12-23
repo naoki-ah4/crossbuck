@@ -150,15 +150,38 @@ const rebuildImport = (
 const isTypeOnlySpecifier = (specifier: ESTree.ImportDeclarationSpecifier): boolean =>
   specifier.type === "ImportSpecifier" && specifier.importKind === "type";
 
+const findTypeOnlyImportEdit = (statement: ESTree.ImportDeclaration, code: string): Edit | undefined => {
+  if (statement.importKind === "type") {
+    return { start: statement.start, end: statement.end, text: "" };
+  }
+  const kept = statement.specifiers.filter((specifier) => !isTypeOnlySpecifier(specifier));
+  if (kept.length === statement.specifiers.length) {
+    return undefined;
+  }
+  return {
+    start: statement.start,
+    end: statement.end,
+    text: kept.length === 0 ? "" : rebuildImport(statement, kept, code),
+  };
+};
+
+const removeTypeOnlyImports = (id: string, code: string): string => {
+  const edits = parseProgram(id, code)
+    .body.map((statement) =>
+      statement.type === "ImportDeclaration" ? findTypeOnlyImportEdit(statement, code) : undefined,
+    )
+    .filter((edit) => edit !== undefined);
+  return applyEdits(code, edits);
+};
+
 const findOrphanEdit = (
   statement: ESTree.Statement | ESTree.Directive | ESTree.ModuleDeclaration,
   isOrphan: (name: string) => boolean,
   code: string,
 ): Edit | undefined => {
   if (statement.type === "ImportDeclaration" && statement.specifiers.length > 0) {
-    const valueSpecifiers = statement.specifiers.filter((specifier) => !isTypeOnlySpecifier(specifier));
-    const kept = valueSpecifiers.filter((specifier) => !isOrphan(specifier.local.name));
-    if (kept.length === valueSpecifiers.length) {
+    const kept = statement.specifiers.filter((specifier) => !isOrphan(specifier.local.name));
+    if (kept.length === statement.specifiers.length) {
       return undefined;
     }
     return {
@@ -205,12 +228,13 @@ const assertNoBuiltinImports = (id: string, code: string): void => {
 };
 
 export const transformPageModule = (id: string, code: string, environment: "server" | "client"): string => {
-  const program = parseProgram(id, code);
-  const exportedComponents = componentsExport(new Set(collectRenderedComponentNames(program)));
   if (environment === "server") {
-    return code + exportedComponents;
+    return code + componentsExport(new Set(collectRenderedComponentNames(parseProgram(id, code))));
   }
-  const withoutHandlers = applyEdits(code, findHandlerExportEdits(program, code)) + exportedComponents;
+  const valueCode = removeTypeOnlyImports(id, code);
+  const program = parseProgram(id, valueCode);
+  const exportedComponents = componentsExport(new Set(collectRenderedComponentNames(program)));
+  const withoutHandlers = applyEdits(valueCode, findHandlerExportEdits(program, valueCode)) + exportedComponents;
   const clientCode = removeOrphans(id, withoutHandlers, findReferencedTopLevelNames(program));
   assertNoBuiltinImports(id, clientCode);
   return clientCode;

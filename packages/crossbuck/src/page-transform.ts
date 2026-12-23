@@ -2,6 +2,7 @@ import { isBuiltin } from "node:module";
 import type * as ESTree from "@oxc-project/types";
 import { parseSync, Visitor } from "oxc-parser";
 import { isReferenceIdentifier, ScopeTracker, walk } from "oxc-walker";
+import { transformWithOxc } from "vite";
 import { componentsExportName, isHandlerExportName } from "./page-module.js";
 
 type Edit = {
@@ -9,6 +10,10 @@ type Edit = {
   end: number;
   text: string;
 };
+
+/** 型だけに使うimportも、tsconfigのverbatimModuleSyntaxによらず取り除く */
+export const stripTypes = (id: string, code: string) =>
+  transformWithOxc(code, id, { jsx: "preserve", typescript: { onlyRemoveTypeImports: false } });
 
 const parseProgram = (id: string, code: string): ESTree.Program => {
   const lang = id.endsWith(".tsx") ? "tsx" : id.endsWith(".ts") ? "ts" : "jsx";
@@ -162,33 +167,6 @@ const rebuildImport = (
   return `import ${parts.join(", ")} from ${code.slice(statement.source.start, statement.source.end)};`;
 };
 
-const isTypeOnlySpecifier = (specifier: ESTree.ImportDeclarationSpecifier): boolean =>
-  specifier.type === "ImportSpecifier" && specifier.importKind === "type";
-
-const findTypeOnlyImportEdit = (statement: ESTree.ImportDeclaration, code: string): Edit | undefined => {
-  if (statement.importKind === "type") {
-    return { start: statement.start, end: statement.end, text: "" };
-  }
-  const kept = statement.specifiers.filter((specifier) => !isTypeOnlySpecifier(specifier));
-  if (kept.length === statement.specifiers.length) {
-    return undefined;
-  }
-  return {
-    start: statement.start,
-    end: statement.end,
-    text: kept.length === 0 ? "" : rebuildImport(statement, kept, code),
-  };
-};
-
-const removeTypeOnlyImports = (id: string, code: string): string => {
-  const edits = parseProgram(id, code)
-    .body.map((statement) =>
-      statement.type === "ImportDeclaration" ? findTypeOnlyImportEdit(statement, code) : undefined,
-    )
-    .filter((edit) => edit !== undefined);
-  return applyEdits(code, edits);
-};
-
 const findOrphanEdit = (
   statement: ESTree.Statement | ESTree.Directive | ESTree.ModuleDeclaration,
   isOrphan: (name: string) => boolean,
@@ -243,13 +221,12 @@ const assertNoBuiltinImports = (id: string, code: string): void => {
 };
 
 export const transformPageModule = (id: string, code: string, environment: "server" | "client"): string => {
-  if (environment === "server") {
-    return code + componentsExport(new Set(collectRenderedComponentNames(parseProgram(id, code))));
-  }
-  const valueCode = removeTypeOnlyImports(id, code);
-  const program = parseProgram(id, valueCode);
+  const program = parseProgram(id, code);
   const exportedComponents = componentsExport(new Set(collectRenderedComponentNames(program)));
-  const withoutHandlers = applyEdits(valueCode, findHandlerExportEdits(program, valueCode)) + exportedComponents;
+  if (environment === "server") {
+    return code + exportedComponents;
+  }
+  const withoutHandlers = applyEdits(code, findHandlerExportEdits(program, code)) + exportedComponents;
   const clientCode = removeOrphans(id, withoutHandlers, findReferencedTopLevelNames(program));
   assertNoBuiltinImports(id, clientCode);
   return clientCode;

@@ -1,11 +1,20 @@
 import { describe, expect, test } from "vitest";
-import { transformPageModule } from "../../src/page-transform.js";
+import { stripTypes, transformPageModule } from "../../src/page-transform.js";
 import { moduleShape, type ModuleShape } from "../helpers/module-shape.js";
 
 const pageId = "/project/pages/example.js";
 
 const transformToShape = (code: string, environment: "server" | "client"): ModuleShape => {
   const shape = moduleShape(transformPageModule(pageId, code, environment));
+  expect(shape.syntaxErrors).toEqual([]);
+  return shape;
+};
+
+const tsxPageId = "/project/pages/example.tsx";
+
+const transformTsxToShape = async (code: string, environment: "server" | "client"): Promise<ModuleShape> => {
+  const stripped = await stripTypes(tsxPageId, code);
+  const shape = moduleShape(transformPageModule(tsxPageId, stripped.code, environment));
   expect(shape.syntaxErrors).toEqual([]);
   return shape;
 };
@@ -183,19 +192,18 @@ const Page = () => null;
     });
   });
 
-  test("TSXのimportから値を取り除くときは、型だけの指定子も取り除く", () => {
+  test("TSXのimportから値を取り除くときは、型だけの指定子も取り除く", async () => {
     const code = `
 import { render, type HandlerContext } from "crossbuck";
 import { findUser, type User } from "./users";
 export const GET = ({ params }: HandlerContext) => render(Page, { user: findUser(params.id) });
 const Page = ({ user }: { user: User }) => <p>{user.name}</p>;
 `;
-    const shape = moduleShape(transformPageModule("/project/pages/example.tsx", code, "client"));
-    expect(shape.syntaxErrors).toEqual([]);
+    const shape = await transformTsxToShape(code, "client");
     expect(shape.imports).toEqual({});
   });
 
-  test("ハンドラとJSXの要素名の両方で使うimportは残す", () => {
+  test("ハンドラとJSXの要素名の両方で使うimportは残す", async () => {
     const code = `
 import { render } from "crossbuck";
 import { Markdown } from "./markdown";
@@ -209,8 +217,7 @@ const Page = ({ html, label }: { html: string; label: string }) => (
   </section>
 );
 `;
-    const shape = moduleShape(transformPageModule("/project/pages/example.tsx", code, "client"));
-    expect(shape.syntaxErrors).toEqual([]);
+    const shape = await transformTsxToShape(code, "client");
     expect(shape.imports).toEqual({ "./markdown": ["Markdown"], "./ui": ["UI"] });
   });
 
@@ -244,7 +251,7 @@ const Page = () => text;
     expect(() => toClient(code)).toThrow("node:fs");
   });
 
-  test("TSXでNodeの組み込みモジュールから型だけをimportしても、取り除いてエラーにしない", () => {
+  test("TSXでNodeの組み込みモジュールから型だけをimportしても、取り除いてエラーにしない", async () => {
     const code = `
 import { render } from "crossbuck";
 import type { Stats } from "node:fs";
@@ -252,10 +259,34 @@ import { type IncomingMessage } from "node:http";
 export const GET = (request: IncomingMessage): Stats | void => { render(Page, {}); };
 const Page = () => <p />;
 `;
-    const shape = moduleShape(transformPageModule("/project/pages/example.tsx", code, "client"));
-    expect(shape.syntaxErrors).toEqual([]);
+    const shape = await transformTsxToShape(code, "client");
     expect(shape.imports).toEqual({});
   });
+
+  test("typeを付けずに型としてだけ使うimportも、取り除いてエラーにしない", async () => {
+    const code = `
+import { render } from "crossbuck";
+import { Stats } from "node:fs";
+import { db } from "./db";
+declare const cached: typeof db;
+export const GET = (): Stats | void => { render(Page, { user: db.find() }); };
+const Page = () => <p />;
+`;
+    expect((await transformTsxToShape(code, "client")).imports).toEqual({});
+  });
+
+  test.each(["server", "client"] as const)(
+    "型を付けてrender()に渡したコンポーネントも登録する（%s）",
+    async (environment) => {
+      const code = `
+import { render } from "crossbuck";
+export const GET = () => render(Page as React.ComponentType, {}, { layout: Layout satisfies unknown });
+const Page = () => <p />;
+const Layout = () => <main />;
+`;
+      expect((await transformTsxToShape(code, environment)).components).toEqual(["Layout", "Page"]);
+    },
+  );
 
   test("ハンドラだけのページは何もimport・export・宣言しない", () => {
     const code = `

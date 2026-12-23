@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin, ResolvedConfig, Rolldown } from "vite";
 import { createPageMatcher, readPagePatterns, type PageMatcher } from "./page-patterns.js";
-import { transformPageModule } from "./page-transform.js";
+import { stripTypes, transformPageModule } from "./page-transform.js";
 
 const documentModuleId = "virtual:crossbuck/document";
 const resolvedDocumentModuleId = `\0${documentModuleId}`;
@@ -234,12 +234,13 @@ export const crossbuck = ({ pages, server, client, serveClient = true }: Crossbu
     transform: {
       order: "pre",
       filter: { id: /\.[jt]sx?(\?.*)?$/ },
-      handler(code, id) {
+      async handler(code, id) {
         if (!state.isPage(id)) {
           return undefined;
         }
         const environment = this.environment.config.consumer === "server" ? "server" : "client";
-        return { code: transformPageModule(id, code, environment), map: null };
+        const stripped = await stripTypes(id, code);
+        return { code: transformPageModule(id, stripped.code, environment), map: stripped.map };
       },
     },
   };

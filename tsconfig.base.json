@@ -6,7 +6,6 @@
     "jsx": "react-jsx",
     "strict": true,
     "declaration": true,
-    "sourceMap": true,
     "skipLibCheck": true,
     "verbatimModuleSyntax": true,
     "isolatedModules": true,

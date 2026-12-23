@@ -2,6 +2,7 @@ import { isBuiltin } from "node:module";
 import type * as ESTree from "@oxc-project/types";
 import { parseSync, Visitor } from "oxc-parser";
 import { isReferenceIdentifier, ScopeTracker, walk } from "oxc-walker";
+import { transformWithOxc } from "vite";
 import { componentsExportName, isHandlerExportName } from "./page-module.js";
 
 type Edit = {
@@ -9,6 +10,10 @@ type Edit = {
   end: number;
   text: string;
 };
+
+/** 型だけに使うimportも、tsconfigのverbatimModuleSyntaxによらず取り除く */
+export const stripTypes = (id: string, code: string): ReturnType<typeof transformWithOxc> =>
+  transformWithOxc(code, id, { jsx: "preserve", typescript: { onlyRemoveTypeImports: false } });
 
 const parseProgram = (id: string, code: string): ESTree.Program => {
   const lang = id.endsWith(".tsx") ? "tsx" : id.endsWith(".ts") ? "ts" : "jsx";
@@ -116,6 +121,27 @@ const findHandlerExportEdits = (program: ESTree.Program, code: string): Edit[] =
 const componentsExport = (names: ReadonlySet<string>): string =>
   names.size === 0 ? "" : `\nexport const ${componentsExportName} = { ${[...names].join(", ")} };\n`;
 
+const jsxObjectName = (object: ESTree.JSXMemberExpressionObject): string | undefined => {
+  if (object.type === "JSXMemberExpression") {
+    return jsxObjectName(object.object);
+  }
+  return object.type === "JSXIdentifier" ? object.name : undefined;
+};
+
+const jsxElementReferenceName = (name: ESTree.JSXElementName): string | undefined => {
+  if (name.type === "JSXMemberExpression") {
+    return jsxObjectName(name.object);
+  }
+  return name.type === "JSXIdentifier" && !/^[a-z]/.test(name.name) ? name.name : undefined;
+};
+
+const referencedName = (node: ESTree.Node, parent: ESTree.Node | null): string | undefined => {
+  if (node.type === "Identifier") {
+    return isReferenceIdentifier(node, parent) ? node.name : undefined;
+  }
+  return node.type === "JSXOpeningElement" ? jsxElementReferenceName(node.name) : undefined;
+};
+
 const findReferencedTopLevelNames = (program: ESTree.Program): Set<string> => {
   const scopeTracker = new ScopeTracker({ preserveExitedScopes: true });
   walk(program, { scopeTracker });
@@ -124,11 +150,9 @@ const findReferencedTopLevelNames = (program: ESTree.Program): Set<string> => {
   walk(program, {
     scopeTracker,
     enter: (node, parent) => {
-      if (node.type !== "Identifier" || !isReferenceIdentifier(node, parent)) {
-        return;
-      }
-      if (scopeTracker.getDeclaration(node.name)?.scope === "") {
-        names.add(node.name);
+      const name = referencedName(node, parent);
+      if (name && scopeTracker.getDeclaration(name)?.scope === "") {
+        names.add(name);
       }
     },
   });

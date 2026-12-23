@@ -41,7 +41,11 @@ describe("crossbuck()のserverとclient", () => {
   test("devでは、serverに渡したファイルで描画し、clientに渡したファイルを読み込ませる", async () => {
     const document = await homeDocument(state.devServer?.fetch);
     expect(document.querySelector("h1")?.textContent).toBe("home");
-    expect(moduleScriptSources(document)).toEqual(["/@vite/client", "/app/entry-client.ts"]);
+    expect(moduleScriptSources(document)).toEqual([
+      "/@vite/client",
+      "/@id/virtual:crossbuck/hot-update",
+      "/app/entry-client.ts",
+    ]);
   });
 
   test("buildでは、serverに渡したファイルをdist/server/index.jsにし、clientに渡したファイルの出力を読み込ませる", async () => {

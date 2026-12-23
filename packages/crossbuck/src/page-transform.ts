@@ -213,14 +213,15 @@ const removeOrphans = (id: string, code: string, referencedBeforeRemoval: Readon
   return edits.length === 0 ? code : removeOrphans(id, applyEdits(code, edits), referencedBeforeRemoval);
 };
 
+export const builtinImportError = (id: string, builtinSources: readonly string[]): Error =>
+  new Error(`Browser code for ${id} still imports ${builtinSources.join(", ")}. Use these modules only from handlers.`);
+
 const assertNoBuiltinImports = (id: string, code: string): void => {
   const builtinSources = parseProgram(id, code)
     .body.filter((statement) => statement.type === "ImportDeclaration" && isBuiltin(statement.source.value))
     .map((statement) => (statement.type === "ImportDeclaration" ? statement.source.value : ""));
   if (builtinSources.length > 0) {
-    throw new Error(
-      `Browser code for ${id} still imports ${builtinSources.join(", ")}. Use these modules only from handlers.`,
-    );
+    throw builtinImportError(id, builtinSources);
   }
 };
 

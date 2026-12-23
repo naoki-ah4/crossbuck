@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { isBuiltin } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin, ResolvedConfig, Rolldown } from "vite";
@@ -10,7 +11,7 @@ import {
   type PageKeyResolver,
   type PageMatcher,
 } from "./page-patterns.js";
-import { stripTypes, transformPageModule } from "./page-transform.js";
+import { builtinImportError, stripTypes, transformPageModule } from "./page-transform.js";
 
 const documentModuleId = "virtual:crossbuck/document";
 const resolvedDocumentModuleId = `\0${documentModuleId}`;
@@ -24,6 +25,11 @@ const ownModuleIds = new Map([
   [nodeEntryModuleId, "./node-server.js"],
   [serveClientModuleId, "./serve-client.js"],
 ]);
+
+const browserExternalId = "__vite-browser-external";
+
+/** Vite は依存の走査で `scan: true` を渡すが、フックの型には無い */
+const isDependencyScan = (options: object) => "scan" in options && options.scan === true;
 
 export const defaultOutDir = "dist";
 
@@ -262,18 +268,28 @@ export const crossbuck = ({ pages, server, client, serveClient = true }: Crossbu
         client.hot.send({ type: "full-reload", path: "*", triggeredBy: file });
       }
     },
-    async resolveId(id) {
-      if (id === documentModuleId) {
-        return resolvedDocumentModuleId;
-      }
-      if (id === hotUpdateModuleId) {
-        return resolvedHotUpdateModuleId;
-      }
-      if (id === serverEntryModuleId) {
-        return resolvedServerEntryModuleId;
-      }
-      const ownModule = ownModuleIds.get(id);
-      return ownModule ? this.resolve(ownModule, fileURLToPath(import.meta.url)) : undefined;
+    resolveId: {
+      order: "pre",
+      async handler(id, importer, options) {
+        if (importer && !isDependencyScan(options) && this.environment.config.consumer === "client" && isBuiltin(id)) {
+          const resolved = await this.resolve(id, importer, { ...options, skipSelf: true });
+          if (resolved?.id === `${browserExternalId}:${id}`) {
+            throw builtinImportError(importer, [id]);
+          }
+          return resolved;
+        }
+        if (id === documentModuleId) {
+          return resolvedDocumentModuleId;
+        }
+        if (id === hotUpdateModuleId) {
+          return resolvedHotUpdateModuleId;
+        }
+        if (id === serverEntryModuleId) {
+          return resolvedServerEntryModuleId;
+        }
+        const ownModule = ownModuleIds.get(id);
+        return ownModule ? this.resolve(ownModule, fileURLToPath(import.meta.url)) : undefined;
+      },
     },
     load: (id) => {
       if (id === resolvedHotUpdateModuleId) {

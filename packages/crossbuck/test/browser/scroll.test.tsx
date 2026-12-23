@@ -11,7 +11,20 @@ const TallPage = ({ id }: { id: string }) => (
   </article>
 );
 
-const { open } = createClientTest({
+const GuidePage = () => (
+  <article>
+    <a href="#install">install</a>
+    <div style={{ height: "3000px" }} />
+    <h2 id="install">install</h2>
+    <div style={{ height: "3000px" }} />
+  </article>
+);
+
+const { open, navigationRequests } = createClientTest({
+  "/pages/guide.tsx": page({
+    GET: () => render(GuidePage, {}),
+    components: { GuidePage },
+  }),
   "/pages/tall/[id].tsx": page({
     GET: ({ params }: HandlerContext) => render(TallPage, { id: params.id ?? "" }),
     components: { TallPage },
@@ -37,5 +50,17 @@ describe("スクロール", () => {
     history.back();
     await vi.waitFor(() => expect(heading()).toBe("tall 1"));
     await vi.waitFor(() => expect(window.scrollY).toBe(1200));
+  });
+
+  test("ページ内のハッシュリンクを押すとその要素を、戻ると元の位置を表示する", async () => {
+    await open("/guide");
+    window.scrollTo(0, 700);
+    document.querySelector<HTMLAnchorElement>('a[href="#install"]')?.click();
+    await vi.waitFor(() => expect(location.hash).toBe("#install"));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(window.scrollY).toBeGreaterThan(2900);
+    history.back();
+    await vi.waitFor(() => expect(window.scrollY).toBe(700));
+    expect(navigationRequests()).toEqual([]);
   });
 });

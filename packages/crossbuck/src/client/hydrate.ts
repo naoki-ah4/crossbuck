@@ -54,7 +54,6 @@ export const hydrate = async <M, P extends object = Record<never, never>>(
   runtime.hasPage = createRouteMatcher([...pageLoaders.keys()], root, basePath);
   const initialPageData = readInitialPageData();
   viewStore.set(await runtime.loadView(initialPageData.pageData, location.href));
-  history.scrollRestoration = "manual";
   window.addEventListener("popstate", (event) => void handlePopState(event));
   window.addEventListener(hotUpdateEventName, () => void refreshPage());
   await new Promise<void>((resolve) => {

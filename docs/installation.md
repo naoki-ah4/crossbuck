@@ -139,6 +139,13 @@ export default defineConfig({
 
 `crossbuck dev` と `crossbuck build` は、このプラグインが入っていなければエラーで止まります。
 
+JSXの変換に `@vitejs/plugin-react` は要りません。入れるときは、`client.ts` の最初の行で準備のモジュールを読み込みます。読み込まないと、devでハイドレートされません。
+
+```ts
+// client.ts
+import "@vitejs/plugin-react/preamble";
+```
+
 ### 7. tsconfig.json
 
 ```json

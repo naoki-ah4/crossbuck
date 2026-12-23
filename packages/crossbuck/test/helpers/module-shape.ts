@@ -56,7 +56,7 @@ const sorted = (names: readonly string[]) => names.toSorted();
 
 /** 書き方や並び順に左右されないように、モジュールのimport・export・宣言を名前の集まりにする */
 export const moduleShape = (code: string): ModuleShape => {
-  const { program, errors } = parseSync("module.js", code, { lang: "js" });
+  const { program, errors } = parseSync("module.tsx", code, { lang: "tsx" });
   const imports = Object.fromEntries(
     program.body.flatMap((statement) =>
       statement.type === "ImportDeclaration"

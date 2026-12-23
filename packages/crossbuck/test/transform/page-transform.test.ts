@@ -183,6 +183,18 @@ const Page = () => null;
     });
   });
 
+  test("TSXのimportから値を取り除くときは、型だけの指定子も取り除く", () => {
+    const code = `
+import { render, type HandlerContext } from "crossbuck";
+import { findUser, type User } from "./users";
+export const GET = ({ params }: HandlerContext) => render(Page, { user: findUser(params.id) });
+const Page = ({ user }: { user: User }) => <p>{user.name}</p>;
+`;
+    const shape = moduleShape(transformPageModule("/project/pages/example.tsx", code, "client"));
+    expect(shape.syntaxErrors).toEqual([]);
+    expect(shape.imports).toEqual({});
+  });
+
   test("export { GET } の形とクラスの宣言も扱う", () => {
     const code = `
 import { Client } from "./server-client";

@@ -147,14 +147,18 @@ const rebuildImport = (
   return `import ${parts.join(", ")} from ${code.slice(statement.source.start, statement.source.end)};`;
 };
 
+const isTypeOnlySpecifier = (specifier: ESTree.ImportDeclarationSpecifier): boolean =>
+  specifier.type === "ImportSpecifier" && specifier.importKind === "type";
+
 const findOrphanEdit = (
   statement: ESTree.Statement | ESTree.Directive | ESTree.ModuleDeclaration,
   isOrphan: (name: string) => boolean,
   code: string,
 ): Edit | undefined => {
   if (statement.type === "ImportDeclaration" && statement.specifiers.length > 0) {
-    const kept = statement.specifiers.filter((specifier) => !isOrphan(specifier.local.name));
-    if (kept.length === statement.specifiers.length) {
+    const valueSpecifiers = statement.specifiers.filter((specifier) => !isTypeOnlySpecifier(specifier));
+    const kept = valueSpecifiers.filter((specifier) => !isOrphan(specifier.local.name));
+    if (kept.length === valueSpecifiers.length) {
       return undefined;
     }
     return {

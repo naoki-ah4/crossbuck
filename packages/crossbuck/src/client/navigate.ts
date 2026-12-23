@@ -8,7 +8,7 @@ import {
 import { refreshPage } from "./refresh.js";
 import { requestNavigation, failedNavigation } from "./request-navigation.js";
 import { runtime, renderView } from "./runtime.js";
-import { scrollToHashInPage, scrollToHashOrTop } from "./scroll.js";
+import { scrollToHashOrTop } from "./scroll.js";
 import { toPageInstanceKey, viewStore } from "./view.js";
 
 type NavigateOptions = {
@@ -27,13 +27,7 @@ const replaceDocument = (html: string) => {
   document.open();
   document.write(html);
   document.close();
-  const replacedPageKey = toPageInstanceKey(location.href);
-  history.scrollRestoration = "auto";
-  window.addEventListener("popstate", () => {
-    if (toPageInstanceKey(location.href) !== replacedPageKey) {
-      location.reload();
-    }
-  });
+  window.addEventListener("popstate", () => location.reload());
 };
 
 const runNavigation = async (url: string, { commitHistory, reload, scroll }: NavigationSteps): Promise<void> => {
@@ -78,7 +72,10 @@ export const navigate = async (url: string, { replace = false }: NavigateOptions
       if (replace) {
         history.replaceState(state, "", finalUrl);
       } else {
+        // 戻るときに、前のページを描画する前にスクロールさせない
+        history.scrollRestoration = "manual";
         history.pushState(state, "", finalUrl);
+        history.scrollRestoration = "auto";
       }
       return readHistoryEntryKey(history.state) === state.entryKey;
     },
@@ -87,29 +84,18 @@ export const navigate = async (url: string, { replace = false }: NavigateOptions
   });
 };
 
-const restoreScroll = <T>(state: T, scrollWithoutSavedPosition: () => void) => {
-  const scrollY = readScrollY(state);
-  if (scrollY === undefined) {
-    scrollWithoutSavedPosition();
-  } else {
-    window.scrollTo(0, scrollY);
-  }
-};
-
-const cancelPendingNavigation = () => {
-  runtime.latestNavigationId++;
-};
-
-/** ブラウザは、戻る・進むのほかに、ハッシュだけの移動でもpopstateを発火する */
-export const handlePopState = async ({ state }: PopStateEvent): Promise<void> => {
-  if (viewStore.get()?.pageInstanceKey === toPageInstanceKey(location.href)) {
-    cancelPendingNavigation();
-    restoreScroll(state, () => scrollToHashInPage(location.hash));
+export const handlePopState = async (event: PopStateEvent): Promise<void> => {
+  const isSamePage = viewStore.get()?.pageInstanceKey === toPageInstanceKey(location.href);
+  if (isSamePage && history.scrollRestoration === "auto") {
+    runtime.latestNavigationId++;
     return;
   }
   await runNavigation(location.href, {
     commitHistory: () => true,
     reload: () => location.reload(),
-    scroll: () => restoreScroll(state, () => scrollToHashOrTop(location.href)),
+    scroll: () => {
+      window.scrollTo(0, readScrollY(event.state));
+      history.scrollRestoration = "auto";
+    },
   });
 };

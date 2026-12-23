@@ -346,29 +346,3 @@ describe("戻ると進む", () => {
     expect(navigationRequests()).toEqual(["/users/2", "/users/1", "/users/2"]);
   });
 });
-
-describe("ハッシュだけの移動", () => {
-  const moveToHash = (hash: string) => {
-    history.pushState(null, "", hash);
-    window.dispatchEvent(new PopStateEvent("popstate", { state: null }));
-  };
-
-  test("同じidの要素がなければ、ハンドラを実行し直さず、スクロールもしない", async () => {
-    await open("/guide");
-    const scrollTo = vi.spyOn(window, "scrollTo");
-    moveToHash("#nope");
-    expect(scrollTo).not.toHaveBeenCalled();
-    expect(requests()).toEqual([]);
-  });
-
-  test("遷移を待っている間に移動したら、その遷移をやめる", async () => {
-    await open("/guide");
-    const slowNavigation = navigate("/slow/a");
-    await vi.waitFor(() => expect(slowResponses.release.has("a")).toBe(true));
-    moveToHash("#install");
-    slowResponses.release.get("a")?.();
-    await slowNavigation;
-    expect(heading()).toBe("guide");
-    expect(location.hash).toBe("#install");
-  });
-});

@@ -15,5 +15,5 @@ export const rememberScrollPosition = () => {
   history.replaceState(state, "");
 };
 
-export const readScrollY = <T>(state: T): number | undefined =>
-  isObject(state) && "scrollY" in state && typeof state.scrollY === "number" ? state.scrollY : undefined;
+export const readScrollY = <T>(state: T): number =>
+  isObject(state) && "scrollY" in state && typeof state.scrollY === "number" ? state.scrollY : 0;

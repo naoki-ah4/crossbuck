@@ -18,6 +18,7 @@ import { requireDocument, type DocumentComponent } from "./document.js";
 import {
   documentChildren,
   findComponent,
+  hotUpdateEventName,
   navigationHeader,
   pageDataElementId,
   parsePageData,
@@ -64,6 +65,7 @@ type Runtime = {
   loadView: ((pageData: PageData, url: string) => Promise<View>) | undefined;
   hasPage: (pathname: string) => boolean;
   latestNavigationId: number;
+  latestRefreshId: number;
   renderingNavigation: boolean;
 };
 
@@ -71,6 +73,7 @@ const runtime: Runtime = {
   loadView: undefined,
   hasPage: () => false,
   latestNavigationId: 0,
+  latestRefreshId: 0,
   renderingNavigation: false,
 };
 
@@ -209,6 +212,15 @@ const replaceDocument = (html: string) => {
 
 const failedNavigation: NavigationResult = { kind: "failed" };
 
+const renderView = (view: View) => {
+  runtime.renderingNavigation = true;
+  try {
+    flushSync(() => viewStore.set(view));
+  } finally {
+    runtime.renderingNavigation = false;
+  }
+};
+
 const runNavigation = async (url: string, { commitHistory, reload, scroll }: NavigationSteps): Promise<void> => {
   const navigationId = ++runtime.latestNavigationId;
   const result = await requestNavigation(url).catch(() => failedNavigation);
@@ -230,13 +242,28 @@ const runNavigation = async (url: string, { commitHistory, reload, scroll }: Nav
     replaceDocument(result.html);
     return;
   }
-  runtime.renderingNavigation = true;
-  try {
-    flushSync(() => viewStore.set(result.view));
-  } finally {
-    runtime.renderingNavigation = false;
-  }
+  renderView(result.view);
   scroll(result.url);
+};
+
+/** ハンドラを実行し直し、コンポーネントの状態を残したまま、今のページのpropsを新しくする */
+const refreshPage = async (): Promise<void> => {
+  const { latestNavigationId } = runtime;
+  const refreshId = ++runtime.latestRefreshId;
+  const result = await requestNavigation(location.href).catch(() => failedNavigation);
+  if (latestNavigationId !== runtime.latestNavigationId || refreshId !== runtime.latestRefreshId) {
+    return;
+  }
+  const current = viewStore.get();
+  if (
+    result.kind === "page" &&
+    result.view.pageData.page === current?.pageData.page &&
+    result.view.pageInstanceKey === current.pageInstanceKey
+  ) {
+    renderView(result.view);
+    return;
+  }
+  location.reload();
 };
 
 const decodeHash = (hash: string): string => {
@@ -385,6 +412,7 @@ export const hydrate = async <M, P extends object = Record<never, never>>(
   viewStore.set(await runtime.loadView(initialPageData.pageData, location.href));
   history.scrollRestoration = "manual";
   window.addEventListener("popstate", (event) => void handlePopState(event));
+  window.addEventListener(hotUpdateEventName, () => void refreshPage());
   await new Promise<void>((resolve) => {
     hydratedRoot.current = hydrateRoot(
       document,

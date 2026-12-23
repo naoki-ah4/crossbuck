@@ -39,7 +39,13 @@ describe("crossbuck dev", () => {
     const document = parseHtml(await response.text());
     expect(response.status).toBe(200);
     expect(document.querySelector("h1")?.textContent).toBe("user 42");
-    expect(moduleScriptSources(document)).toEqual(["/@vite/client", "/client.ts"]);
+    expect(moduleScriptSources(document)).toEqual(["/@vite/client", "/@id/virtual:crossbuck/hot-update", "/client.ts"]);
+  });
+
+  test("ブラウザのコードが差し替わったら、ページに知らせるモジュールを読み込ませる", async () => {
+    const code = await transformForClient("virtual:crossbuck/hot-update");
+    expect(code).toContain("vite:afterUpdate");
+    expect(code).toContain("crossbuck:hot-update");
   });
 
   test("遷移のリクエストにはページデータのJSONを返す", async () => {

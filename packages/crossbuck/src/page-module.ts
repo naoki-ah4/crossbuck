@@ -13,6 +13,9 @@ export const componentsExportName = "__crossbuckComponents";
 
 export const includeExportName = "include";
 
+/** devでブラウザのコードが差し替わったあとに、windowで起きるイベント */
+export const hotUpdateEventName = "crossbuck:hot-update";
+
 export const pageDataElementId = "__crossbuck";
 
 export const navigationHeader = "X-Crossbuck-Navigation";

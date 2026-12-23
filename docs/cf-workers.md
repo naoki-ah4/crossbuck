@@ -25,13 +25,11 @@ npm install -D @cloudflare/vite-plugin wrangler
 ```ts
 // vite.config.ts
 import { cloudflare } from "@cloudflare/vite-plugin";
-import react from "@vitejs/plugin-react";
 import { crossbuck } from "crossbuck/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig(({ command }) => ({
   plugins: [
-    react(),
     crossbuck({ pages: "./pages.tsx", server: "./server.ts", client: "./client.ts", serveClient: false }),
     command === "build" && cloudflare({ viteEnvironment: { name: "ssr" } }),
   ],
@@ -84,15 +82,11 @@ const HomePage = ({ message }: { message: string }) => <h1>{message}</h1>;
 
 ```ts
 // vite.config.ts
-import react from "@vitejs/plugin-react";
 import { crossbuck } from "crossbuck/vite";
 import { defaultServerConditions, defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [
-    react(),
-    crossbuck({ pages: "./pages.tsx", server: "./server.ts", client: "./client.ts", serveClient: false }),
-  ],
+  plugins: [crossbuck({ pages: "./pages.tsx", server: "./server.ts", client: "./client.ts", serveClient: false })],
   environments: { ssr: { resolve: { conditions: ["workerd", ...defaultServerConditions] } } },
 });
 ```

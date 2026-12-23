@@ -78,6 +78,13 @@ describe("serveClient", () => {
     expect(response.headers.get("Cache-Control")).toContain("immutable");
   });
 
+  test("Viteのbaseの末尾に/がなくても、/を足したURLで配信する", async () => {
+    const outDir = await createTemporaryDirectory();
+    vi.stubEnv("FIXTURE_BASE", "/blog");
+    await runBuild({ root, outDir });
+    expect((await fetchClientAsset(outDir, "/blog/")).status).toBe(200);
+  });
+
   test("Viteのbaseを指定したときは、baseを付けないURLでは配信しない", async () => {
     const outDir = await createTemporaryDirectory();
     vi.stubEnv("FIXTURE_BASE", "/blog/");

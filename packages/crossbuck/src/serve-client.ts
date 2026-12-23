@@ -48,7 +48,7 @@ export const serveClientFiles = <App extends { fetch: FetchHandler }>(
   basePath = "/",
 ): App => {
   const clientDirectory = path.resolve(fileURLToPath(clientDirectoryUrl));
-  const normalizedBasePath = basePath.startsWith("/") ? `${basePath.replace(/\/+$/, "")}/` : "/";
+  const normalizedBasePath = basePath.startsWith("/") ? basePath : "/";
   return {
     ...app,
     fetch: async (request) => {

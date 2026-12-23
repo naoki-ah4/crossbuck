@@ -74,9 +74,9 @@ Honoのappに載せたときは、どのページにも一致しない404を親�
 ハンドラから `error(status)` を返すと、エラー画面をそのステータスで表示します。`status` は400から599です。
 
 ```ts
-import { error, render } from "crossbuck";
+import { error, render, type Handler } from "crossbuck";
 
-export const GET = async ({ params }) => {
+export const GET: Handler = async ({ params }) => {
   const user = await findUser(params.id);
   return user ? render(UserPage, { user }) : error(404);
 };

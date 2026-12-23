@@ -14,6 +14,10 @@ dist/
 
 サーバー向けの出力の `process.env.NODE_ENV` は、ビルドしたときの `NODE_ENV` に置き換えます。指定がなければ `production` です。
 
+### 依存パッケージ
+
+`dependencies` のパッケージは、サーバー向けの出力にまとめます。動かすときに要るのは `dist/` と、`"type": "module"` のある `package.json` です。
+
 ## 出力先
 
 `vite.config.ts` の `build.outDir` に出力します。指定がなければ `dist/` です。

@@ -6,15 +6,17 @@
 
 ```ts
 // pages/users/[id].tsx
-import { redirect, render } from "crossbuck";
+import { redirect, render, type Handler } from "crossbuck";
 
-export const GET = async ({ params }) => render(UserPage, { user: await findUser(params.id) });
+export const GET: Handler = async ({ params }) => render(UserPage, { user: await findUser(params.id) });
 
-export const POST = async ({ request, params }) => {
+export const POST: Handler = async ({ request, params }) => {
   await saveUser(params.id, await request.formData());
   return redirect(`/users/${params.id}`);
 };
 ```
+
+フォームの送信を受ける書き方は、[forms.md](./forms.md) にあります。
 
 使えるメソッドは `GET`、`QUERY`、`POST`、`PUT`、`PATCH`、`DELETE`、`HEAD`、`OPTIONS` です。
 
@@ -43,7 +45,7 @@ export const POST = async ({ request, params }) => {
 `Handler` 型で、ハンドラに型を付けられます。`c` の型は、HonoのEnvを渡して付けます。
 
 ```ts
-import type { Handler } from "crossbuck";
+import { render, type Handler } from "crossbuck";
 
 type AppEnv = { Variables: { user: User } };
 

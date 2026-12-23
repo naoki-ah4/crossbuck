@@ -16,6 +16,13 @@ import { Link } from "crossbuck/client";
 
 ほかに、`<a>` と同じpropsを受け取ります。`onClick` で `event.preventDefault()` すると、遷移しません。
 
+次のときは、普通の `<a>` と同じくブラウザが処理します。
+
+- 左クリック以外か、Ctrl、Command、Shift、Altを押しながらのクリック
+- `target` が `_self` 以外か、`download` がある
+- 別のオリジンへのリンク
+- 今と同じURLで、ハッシュだけを変えるリンク
+
 ## navigate()
 
 ```ts
@@ -39,6 +46,8 @@ await navigate("/login", { replace: true });
 遷移のリクエストには、`X-Crossbuck-Navigation` ヘッダーが付きます。
 
 ### 遷移先がページでないとき
+
+遷移先のパスに一致するページがなければ、そのURLをブラウザで開きます。
 
 遷移先のハンドラが `render()` 以外のHTMLを返したときは、そのHTMLを表示します。HTMLでもないときは、そのURLをブラウザで開き直します。このとき、`GET` は2回呼ばれます。
 

@@ -14,13 +14,37 @@ render(Component, props, { layout, status, headers });
 
 `render()` はハンドラから返します。サーバーでHTMLを生成し、ブラウザでハイドレートします。HTMLは `createApp` の `document` で包みます([document.md](./document.md))。
 
+## propsとして渡せる値
+
+`props` は、サーバーでの描画に使うほかに、JSONにしてブラウザにも渡します。ブラウザは、その値でハイドレートします。
+
+- JSONにしても変わらない値だけを渡します。たとえば `Date` はブラウザでは文字列になり、サーバーで描画した内容とずれて、ハイドレートのエラーになることがあります。`date.toISOString()` のように、文字列にしてから渡します
+- 渡した値は、画面に表示しなくてもHTMLから読めます。パスワードのハッシュやAPIキーのような秘密の値は渡しません。データベースから読んだ行は、そのまま渡さずに必要な項目だけを選びます
+
+## 描画できるコンポーネント
+
+`Component` と `layout` には、関数コンポーネントかクラスコンポーネントを渡します。`memo()` や `lazy()` の戻り値は関数ではないので、渡すとエラーになります。使うときは、ページのコンポーネントの中で描画します。
+
+```tsx
+import { render } from "crossbuck";
+import { memo } from "react";
+
+export const GET = () => render(ReportPage, {});
+
+const Chart = memo(() => <svg />);
+
+const ReportPage = () => <Chart />;
+```
+
 ## レイアウト
 
 レイアウトは `children` を受け取るただのコンポーネントです。
 
 ```tsx
 // layouts/main.tsx
-export const MainLayout = ({ children }) => (
+import type { ReactNode } from "react";
+
+export const MainLayout = ({ children }: { children: ReactNode }) => (
   <main>
     <nav>...</nav>
     {children}
@@ -40,12 +64,12 @@ export const GET = () => render(UserPage, props, { layout: MainLayout });
 `render()` のコンポーネントと `layout` は、名前で直接書きます。変数や関数を通して渡すときは、渡すものをページファイルから `include` という名前の配列でexportします。
 
 ```tsx
-import { render } from "crossbuck";
+import { render, type Handler } from "crossbuck";
 import { AdminLayout, MainLayout } from "../layouts";
 
 export const include = [AdminLayout, MainLayout];
 
-export const GET = ({ request }) => render(UserPage, props, { layout: chooseLayout(request) });
+export const GET: Handler = ({ request }) => render(UserPage, props, { layout: chooseLayout(request) });
 ```
 
 `render()` に渡したものが、名前で直接書いたものにも `include` に並べたものにもなければ、エラーになります。

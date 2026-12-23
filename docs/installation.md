@@ -6,6 +6,8 @@
 npm create crossbuck@latest my-app
 ```
 
+Node.js 24以上が必要です。
+
 テンプレートは、GitHubにある [`examples/`](https://github.com/naoki-ah4/crossbuck/tree/main/examples) を、`create-crossbuck` と同じバージョンのタグ(`v0.0.0` など)から取得します。省略すると `examples/basic-node` を使います。`my-app` は空のディレクトリか、まだないディレクトリを指定してください。
 
 `--template` で別のテンプレートを選べます。`./`、`../`、`/` で始まる値はローカルのディレクトリとして扱います。
@@ -14,6 +16,8 @@ npm create crossbuck@latest my-app
 npm create crossbuck@latest my-app -- --template playground
 npm create crossbuck@latest my-app -- --template ./path/to/template
 ```
+
+`--template` の前の `--` は、npmが引数を `create-crossbuck` に渡すために要ります。pnpm、Yarn、Bunでは付けません。pnpmとBunで付けると `--template` が無視され、`basic-node` になります。
 
 作られた `package.json` の `name` はディレクトリ名になり、`crossbuck` の依存は `create-crossbuck` と同じバージョンの `^` 指定になります。
 
@@ -28,7 +32,13 @@ npm install crossbuck hono react react-dom
 npm install -D vite typescript @types/react @types/react-dom
 ```
 
-`crossbuck` は `hono`、`react`、`react-dom`、`vite` をpeerDependenciesとして使います。
+`crossbuck` は `hono`、`react`、`react-dom`、`vite` をpeerDependenciesとして使います。対応するバージョンは次のとおりです。
+
+| パッケージ           | バージョン |
+| -------------------- | ---------- |
+| `hono`               | 5          |
+| `react`、`react-dom` | 19         |
+| `vite`               | 8          |
 
 ### 2. package.json
 
@@ -140,12 +150,15 @@ export default defineConfig({
     "jsx": "react-jsx",
     "strict": true,
     "noEmit": true,
+    "skipLibCheck": true,
     "types": ["vite/client"]
   }
 }
 ```
 
-`import.meta.glob` と `import.meta.env` の型は `vite/client` にあります。
+`import.meta.glob` と `import.meta.env` の型は `vite/client` にあります。`skipLibCheck` を外すと、Viteの型定義が使うNodeの型などが見つからず、エラーになります。
+
+ハンドラで `process` や `node:fs` のようなNodeのAPIを使うときは、`@types/node` を入れて `types` に `"node"` を足します。
 
 ### 8. 最初のページを書いて起動する
 

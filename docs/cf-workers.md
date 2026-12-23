@@ -58,6 +58,23 @@ npx wrangler dev
 npx wrangler deploy
 ```
 
+## バインディングを使う
+
+KVやD1などのバインディングは、ハンドラの `c.env` で読みます。
+
+```tsx
+// pages/index.tsx
+import { render, type Handler } from "crossbuck";
+
+type AppEnv = { Bindings: { GREETING: string } };
+
+export const GET: Handler<AppEnv> = ({ c }) => render(HomePage, { message: c.env.GREETING });
+
+const HomePage = ({ message }: { message: string }) => <h1>{message}</h1>;
+```
+
+`crossbuck dev` はNodeで動くので、`c.env` にバインディングは入りません。バインディングを使うページは、ビルドしてから `npx wrangler dev` で確かめます。
+
 ## wrangler に server/index.js を渡す
 
 `@cloudflare/vite-plugin` を使わずに、ビルドの出力をそのまま wrangler に渡すこともできます。

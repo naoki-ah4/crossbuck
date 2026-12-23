@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Link } from "crossbuck/client";
 import { render, type DocumentProps } from "crossbuck";
 import { describe, expect, test, vi } from "vitest";
@@ -10,6 +10,7 @@ const NavDocument = ({ children }: DocumentProps) => (
     <body>
       <nav>
         <Link href="/broken">broken</Link>
+        <Link href="/lazy-broken">lazy-broken</Link>
       </nav>
       {children}
     </body>
@@ -34,16 +35,26 @@ const BrokenPage = () => {
   throw new Error("boom");
 };
 
+const LazyBrokenInner = lazy(async () => ({ default: BrokenPage }));
+
+const LazyBrokenPage = () => (
+  <Suspense fallback={<p>loading</p>}>
+    <LazyBrokenInner />
+  </Suspense>
+);
+
 const { open } = createClientTest(
   {
     "/pages/index.tsx": page({ GET: () => render(HomePage, {}), components: { HomePage } }),
     "/pages/throw-on-click.tsx": page({ GET: () => render(ThrowOnClickPage, {}), components: { ThrowOnClickPage } }),
     "/pages/broken.tsx": page({ GET: () => render(BrokenPage, {}), components: { BrokenPage } }),
+    "/pages/lazy-broken.tsx": page({ GET: () => render(LazyBrokenPage, {}), components: { LazyBrokenPage } }),
   },
   { document: NavDocument, documentProps: () => ({}) },
 );
 
-const clickLink = () => document.querySelector("nav a")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+const clickLink = (href = "/broken") =>
+  document.querySelector(`nav a[href="${href}"]`)?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 
 describe("遷移した先の描画で起きた例外", () => {
   test("<Link>で遷移した先の描画で例外が起きたら、遷移先のURLでページを読み直す", async () => {
@@ -53,7 +64,7 @@ describe("遷移した先の描画で起きた例外", () => {
     clickLink();
     await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
     expect(location.pathname).toBe("/broken");
-    expect(document.querySelector("nav a")?.textContent).toBe("broken");
+    expect(document.querySelector('nav a[href="/broken"]')?.textContent).toBe("broken");
   });
 
   test("戻ったときに描画で例外が起きても、ページを読み直す", async () => {
@@ -72,6 +83,15 @@ describe("遷移した先の描画で起きた例外", () => {
     const reload = vi.spyOn(location, "reload").mockImplementation(() => undefined);
     document.querySelector("button")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await vi.waitFor(() => expect(document.querySelector("button")).toBeNull());
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  test("<Suspense>の中で遷移の描画のあとに起きた例外では、ページを読み直さない", async () => {
+    await open("/");
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const reload = vi.spyOn(location, "reload").mockImplementation(() => undefined);
+    clickLink("/lazy-broken");
+    await vi.waitFor(() => expect(document.querySelector("nav")).toBeNull());
     expect(reload).not.toHaveBeenCalled();
   });
 });

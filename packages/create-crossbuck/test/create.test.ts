@@ -129,8 +129,9 @@ describe("createProject", () => {
 
     expect((await readPackageJson(directory)).dependencies.crossbuck).toBe("^1.2.3");
     const workerConfig = await readFile(join(directory, "wrangler.jsonc"), "utf8");
+    expect(workerConfig).toContain('"$schema": "./node_modules/wrangler/config-schema.json"');
+    expect(workerConfig).toContain('"name": "cloudflare-app"');
     expect(workerConfig).toContain('"main"');
-    expect(workerConfig).not.toContain('"name"');
     expect(await readFile(join(directory, "vite.config.ts"), "utf8")).toContain("cloudflare");
   });
 

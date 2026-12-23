@@ -1,16 +1,19 @@
 import {
+  Component,
   createElement,
   useEffect,
   useSyncExternalStore,
   type ComponentProps,
   type ComponentType,
   type MouseEvent,
+  type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
 import { hydrateRoot } from "react-dom/client";
 import { TrieRouter } from "hono/router/trie-router";
 import type { PageLoaders } from "./app.js";
 import { hydratedRoot } from "./client-root.js";
+import { toError } from "./error-page.js";
 import { requireDocument, type DocumentComponent } from "./document.js";
 import {
   documentChildren,
@@ -61,12 +64,14 @@ type Runtime = {
   loadView: ((pageData: PageData, url: string) => Promise<View>) | undefined;
   hasPage: (pathname: string) => boolean;
   latestNavigationId: number;
+  renderingNavigation: boolean;
 };
 
 const runtime: Runtime = {
   loadView: undefined,
   hasPage: () => false,
   latestNavigationId: 0,
+  renderingNavigation: false,
 };
 
 const toPageInstanceKey = (url: string): string => {
@@ -95,6 +100,33 @@ const loadViewFrom = async <M>(
   return { pageData, component, layout, pageInstanceKey: toPageInstanceKey(url) };
 };
 
+type NavigationErrorBoundaryState = {
+  thrown: { error: Error; duringNavigation: boolean } | undefined;
+};
+
+/** 遷移した先の描画で起きた例外を受け、サーバーにエラー画面を描画させるためにページを読み直す */
+class NavigationErrorBoundary extends Component<{ children: ReactNode }, NavigationErrorBoundaryState> {
+  override state: NavigationErrorBoundaryState = { thrown: undefined };
+
+  static getDerivedStateFromError<E>(error: E): NavigationErrorBoundaryState {
+    return { thrown: { error: toError(error), duringNavigation: runtime.renderingNavigation } };
+  }
+
+  override componentDidCatch() {
+    if (this.state.thrown?.duringNavigation) {
+      location.reload();
+    }
+  }
+
+  override render() {
+    const { thrown } = this.state;
+    if (thrown && !thrown.duringNavigation) {
+      throw thrown.error;
+    }
+    return thrown ? null : this.props.children;
+  }
+}
+
 type RootProps = {
   document: DocumentComponent<object>;
   /** 最初のHTMLに埋め込まれていたページデータ。ハイドレートで同じものを描画する */
@@ -108,7 +140,7 @@ const Root = ({ document: documentComponent, initialPageDataText }: RootProps) =
   }
   const element = createElement(view.component, { key: view.pageInstanceKey, ...view.pageData.props });
   const content = view.layout ? createElement(view.layout, null, element) : element;
-  const children = documentChildren(null, initialPageDataText, content);
+  const children = documentChildren(null, initialPageDataText, createElement(NavigationErrorBoundary, null, content));
   return createElement(documentComponent, { ...view.pageData.documentProps, children });
 };
 
@@ -198,7 +230,12 @@ const runNavigation = async (url: string, { commitHistory, reload, scroll }: Nav
     replaceDocument(result.html);
     return;
   }
-  flushSync(() => viewStore.set(result.view));
+  runtime.renderingNavigation = true;
+  try {
+    flushSync(() => viewStore.set(result.view));
+  } finally {
+    runtime.renderingNavigation = false;
+  }
   scroll(result.url);
 };
 

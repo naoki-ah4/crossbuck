@@ -30,6 +30,12 @@ describe("ブラウザ向けのコードに残ったNodeの組み込みモジュ
     await expect(runBuild({ root: fixture("builtin-alias"), outDir: output.directory })).resolves.toBeUndefined();
   });
 
+  test("package.jsonのbrowserでfalseにした組み込みモジュールのimportは、ビルドできる", async () => {
+    await expect(
+      runBuild({ root: fixture("builtin-browser-field"), outDir: output.directory }),
+    ).resolves.toBeUndefined();
+  });
+
   test("ハンドラだけで組み込みモジュールを使うページは、devの依存の走査でエラーにしない", async () => {
     const root = fixture("builtin-handler");
     const server = await createDevServer({ root });

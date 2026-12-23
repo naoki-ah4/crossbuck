@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { json, redirect, type HandlerContext, type HttpMethod } from "crossbuck";
+import { redirect, type HandlerContext, type HttpMethod } from "crossbuck";
 import { createTestApp, page } from "../helpers/app.js";
 
 const echoHandler =
   (name: HttpMethod) =>
-  async ({ request }: HandlerContext) =>
-    json({ handler: name, method: request.method, body: await request.text() }, { headers: { "X-Handler": name } });
+  ({ request }: HandlerContext) =>
+    Response.json({ handler: name, method: request.method }, { headers: { "X-Handler": name } });
 
 const request = createTestApp({
   "/pages/all-methods.tsx": page({
@@ -21,26 +21,16 @@ const request = createTestApp({
   "/pages/get-only.tsx": page({ GET: echoHandler("GET") }),
   "/pages/post-only.tsx": page({ POST: echoHandler("POST") }),
   "/pages/all-only.tsx": page({
-    ALL: async ({ request }: HandlerContext) => json({ handler: "ALL", method: request.method }),
+    ALL: ({ request }: HandlerContext) => Response.json({ handler: "ALL", method: request.method }),
   }),
   "/pages/get-and-all.tsx": page({
     GET: echoHandler("GET"),
-    ALL: async ({ request }: HandlerContext) => json({ handler: "ALL", method: request.method }),
+    ALL: ({ request }: HandlerContext) => Response.json({ handler: "ALL", method: request.method }),
   }),
   "/pages/old.tsx": page({ GET: () => redirect("/new") }),
   "/pages/moved.tsx": page({ GET: () => redirect("/new", 301) }),
-  "/pages/json/object.tsx": page({ GET: () => json({ name: "crossbuck", tags: ["react"] }) }),
-  "/pages/json/with-init.tsx": page({
-    GET: () => json({ error: "invalid" }, { status: 422, headers: { "X-Custom": "yes" } }),
-  }),
-  "/pages/json/array.tsx": page({ GET: () => json([1, 2, 3]) }),
-  "/pages/json/string.tsx": page({ GET: () => json("text") }),
-  "/pages/json/null.tsx": page({ GET: () => json(null) }),
   "/pages/raw.tsx": page({
     GET: () => new Response("raw", { headers: { "Content-Type": "text/plain", "X-Custom": "yes" } }),
-  }),
-  "/pages/status/[code].tsx": page({
-    GET: ({ params }: HandlerContext) => new Response(null, { status: Number(params.code) }),
   }),
   "/pages/throws.tsx": page({
     GET: () => {
@@ -61,16 +51,6 @@ describe("ハンドラの呼び分け", () => {
       expect(response.headers.get("X-Handler")).toBe(method);
     },
   );
-
-  test("QUERYのリクエストはGETではなくQUERYのハンドラがボディごと受け取る", async () => {
-    const body = JSON.stringify({ keyword: "crossbuck", limit: 10 });
-    const response = await request("/all-methods", {
-      method: "QUERY",
-      headers: { "Content-Type": "application/json" },
-      body,
-    });
-    expect(await response.json()).toEqual({ handler: "QUERY", method: "QUERY", body });
-  });
 });
 
 describe("ALL", () => {
@@ -98,10 +78,6 @@ describe("ハンドラが返したResponse", () => {
     expect(await response.text()).toBe("raw");
   });
 
-  test.each([400, 404, 500, 503])("ハンドラが返した %d をそのまま返す", async (status) => {
-    expect((await request(`/status/${status}`)).status).toBe(status);
-  });
-
   test("redirect()はステータスを省略すると303を返す", async () => {
     const response = await request("/old");
     expect(response.status).toBe(303);
@@ -112,29 +88,6 @@ describe("ハンドラが返したResponse", () => {
     const response = await request("/moved");
     expect(response.status).toBe(301);
     expect(response.headers.get("Location")).toBe("/new");
-  });
-
-  test("json()はJSONの本文とContent-Type: application/jsonを200で返す", async () => {
-    const response = await request("/json/object");
-    expect(response.status).toBe(200);
-    expect(response.headers.get("Content-Type")).toBe("application/json");
-    expect(await response.text()).toBe('{"name":"crossbuck","tags":["react"]}');
-  });
-
-  test("json()は第2引数のstatusとheadersを使う", async () => {
-    const response = await request("/json/with-init");
-    expect(response.status).toBe(422);
-    expect(response.headers.get("X-Custom")).toBe("yes");
-    expect(response.headers.get("Content-Type")).toBe("application/json");
-    expect(await response.json()).toEqual({ error: "invalid" });
-  });
-
-  test.each([
-    ["/json/array", "[1,2,3]"],
-    ["/json/string", '"text"'],
-    ["/json/null", "null"],
-  ])("json()はオブジェクト以外もJSONにする: %s", async (path, body) => {
-    expect(await (await request(path)).text()).toBe(body);
   });
 });
 

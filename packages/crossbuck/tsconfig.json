@@ -7,7 +7,7 @@
     "types": ["node", "vite/client"],
     "paths": {
       "crossbuck": ["./src/index.ts"],
-      "crossbuck/client": ["./src/client.ts"]
+      "crossbuck/client": ["./src/client/index.ts"]
     }
   },
   "include": ["src", "test", "vitest.config.ts"]

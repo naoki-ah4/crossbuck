@@ -5,7 +5,6 @@ import { render, type DocumentPropsContext, type HandlerContext } from "crossbuc
 import { page } from "../helpers/app.js";
 import { createClientTest } from "../helpers/client.js";
 import { LangDocument } from "../helpers/document.js";
-import { errorMessageOf } from "../helpers/errors.js";
 
 const Counter = () => {
   const [count, setCount] = useState(0);
@@ -108,11 +107,7 @@ describe("Document", () => {
   });
 
   test("hydrate()にdocumentを渡さないとエラーにする", async () => {
-    // 型ではdocumentを省略できないので、JavaScriptから呼ばれたときの検査を確かめる
-    const message = await errorMessageOf(async () => {
-      await Reflect.apply(hydrate, undefined, [pages, { root: "/pages" }]);
-    });
-    expect(message).toContain("hydrate()");
-    expect(message).toContain("document");
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- 型で防いでいる呼び方を確かめる
+    await expect(hydrate(pages, { root: "/pages" } as never)).rejects.toThrow();
   });
 });

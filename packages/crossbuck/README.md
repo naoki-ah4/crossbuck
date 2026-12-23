@@ -48,7 +48,7 @@ npm install
 npm run dev
 ```
 
-`http://localhost:3000` で最初のページが表示されます。続きは [はじめに](https://github.com/naoki-ah4/crossbuck/blob/main/docs/getting-started.md) を、テンプレートの選び方は [インストール](https://github.com/naoki-ah4/crossbuck/blob/main/docs/installation.md) を読んでください。
+`http://localhost:5173` で最初のページが表示されます。続きは [はじめに](https://github.com/naoki-ah4/crossbuck/blob/main/docs/getting-started.md) を、テンプレートの選び方は [インストール](https://github.com/naoki-ah4/crossbuck/blob/main/docs/installation.md) を読んでください。
 
 ### 手動で用意する
 

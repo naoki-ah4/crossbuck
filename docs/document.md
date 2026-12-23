@@ -22,24 +22,7 @@ export const Document = ({ children }: DocumentProps) => (
 
 同じDocumentを `createApp()` と `hydrate()` の `document` に渡します。どちらも省略できず、渡さないとエラーになります。
 
-```ts
-// server.ts
-import { createApp } from "crossbuck";
-import { Document, pages, root } from "./pages";
-
-export default createApp(pages, { root, document: Document });
-```
-
-```ts
-// client.ts
-import { hydrate } from "crossbuck/client";
-import { Document, pages, root } from "./pages";
-
-await hydrate(pages, { root, document: Document });
-```
-
 - 初回のHTMLは、Documentを含めてReactで描画します。ブラウザでは `document` 全体をハイドレートします
-- Crossbuckは、ブラウザの入口を読み込む `<script>` と `<link>` を足し、`<body>` の中にページデータを埋め込む `<script>` を置きます
 - 通常の404・405・500画面と、`createApp` の `error` で指定したエラー画面([errors.md](./errors.md))も、Documentで包みます
 
 ## リクエストごとにpropsを決める

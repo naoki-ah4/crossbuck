@@ -6,7 +6,7 @@ import { defineConfig } from "vite";
 export default defineConfig(({ command }) => ({
   plugins: [
     react(),
-    crossbuck({ pages: "./pages.tsx", server: "./server.ts", client: "./client.ts", serveClient: false }),
+    crossbuck({ pages: "./pages.tsx", server: "./server.ts", client: "./client.ts" }),
     command === "build" && cloudflare({ viteEnvironment: { name: "ssr" } }),
   ],
 }));

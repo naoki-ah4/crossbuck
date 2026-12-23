@@ -1,16 +1,25 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import * as v from "valibot";
+import { findExport } from "../../src/shared/page-exports.js";
+import { functionOf } from "../../src/shared/guards.js";
 
 type FetchHandler = (request: Request) => Response | Promise<Response>;
 
-const serverEntrySchema = v.object({
-  default: v.object({
-    fetch: v.custom<FetchHandler>((value) => typeof value === "function"),
-  }),
-});
+export type ServerEntry = {
+  default: { fetch: FetchHandler };
+};
 
-export type ServerEntry = v.InferOutput<typeof serverEntrySchema>;
+const toServerEntry = <M>(module: M): ServerEntry => {
+  const fetch = findExport(
+    findExport(module, "default", (exported) => exported),
+    "fetch",
+    functionOf<FetchHandler>(),
+  );
+  if (!fetch) {
+    throw new Error("the server entry does not export default.fetch");
+  }
+  return { default: { fetch } };
+};
 
 export const importServerEntry = async (outDir: string): Promise<ServerEntry> =>
-  v.parse(serverEntrySchema, await import(pathToFileURL(path.join(outDir, "server/index.js")).href));
+  toServerEntry(await import(pathToFileURL(path.join(outDir, "server/index.js")).href));

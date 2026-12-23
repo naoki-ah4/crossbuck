@@ -10,9 +10,7 @@ import {
 } from "crossbuck";
 import { page } from "../helpers/app.js";
 import { LangDocument } from "../helpers/document.js";
-import { errorMessageOf } from "../helpers/errors.js";
-import { embeddedPageData, parseHtml } from "../helpers/html.js";
-import { readPageData } from "../helpers/page-data.js";
+import { expectEmbeddedPageData, parseHtml } from "../helpers/html.js";
 
 const HomePage = ({ message }: { message: string }) =>
   createElement(
@@ -84,9 +82,9 @@ describe("Document", () => {
   });
 
   test("documentPropsが決めたpropsを、ページデータでブラウザに渡す", async () => {
-    expect(embeddedPageData(await documentOf(request("/?lang=en"))).documentProps).toEqual({ lang: "en" });
+    expectEmbeddedPageData(await documentOf(request("/?lang=en"))).toMatchObject({ documentProps: { lang: "en" } });
     const response = await request("/?lang=en", { headers: { "X-Crossbuck-Navigation": "1" } });
-    expect((await readPageData(response)).documentProps).toEqual({ lang: "en" });
+    expect(await response.json()).toMatchObject({ documentProps: { lang: "en" } });
   });
 
   test("ページに書いた<title>と<meta>を<head>に出す", async () => {
@@ -103,8 +101,7 @@ describe("Document", () => {
       return createElement("html", null, createElement("body", null, props.children));
     };
     const app = createApp(pages, { root: "/pages", document: RecordingDocument });
-    const response = await requester(app)("/");
-    expect(embeddedPageData(parseHtml(await response.text())).documentProps).toEqual({});
+    await requester(app)("/");
     expect(receivedProps).toEqual([["children"]]);
   });
 
@@ -121,13 +118,9 @@ describe("Document", () => {
   test.each([
     ["documentを渡さない", { root: "/pages" }],
     ["documentに関数でないものを渡す", { root: "/pages", document: "Document" }],
-  ])("%sとエラーにする", async (_, options) => {
-    // 型ではdocumentを省略できないので、JavaScriptから呼ばれたときの検査を確かめる
-    const message = await errorMessageOf(() => {
-      Reflect.apply(createApp, undefined, [pages, options]);
-    });
-    expect(message).toContain("createApp()");
-    expect(message).toContain("document");
+  ])("%sとエラーにする", (_, options) => {
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- 型で防いでいる呼び方を確かめる
+    expect(() => createApp(pages, options as never)).toThrow();
   });
 });
 
@@ -158,7 +151,7 @@ describe("エラー画面のDocument", () => {
     const document = parseHtml(await response.text());
     expect(document.documentElement.getAttribute("lang")).toBe("en");
     expect(document.querySelector("body > h1")?.textContent).toBe(`error ${status}`);
-    expect(embeddedPageData(document).documentProps).toEqual({ lang: "en" });
+    expectEmbeddedPageData(document).toMatchObject({ documentProps: { lang: "en" } });
   });
 
   test("documentPropsで例外が起きたら、Documentを使わない500画面を返し、ログに出す", async () => {

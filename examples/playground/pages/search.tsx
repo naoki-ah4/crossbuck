@@ -1,3 +1,3 @@
-import { json } from "crossbuck";
+import type { Handler } from "crossbuck";
 
-export const QUERY = async ({ request }: { request: Request }) => json({ received: await request.text() });
+export const QUERY: Handler = async ({ request, c }) => c.json({ received: await request.text() });

@@ -7,7 +7,7 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: /^crossbuck$/, replacement: fileURLToPath(new URL("./src/index.ts", import.meta.url)) },
-      { find: /^crossbuck\/client$/, replacement: fileURLToPath(new URL("./src/client.ts", import.meta.url)) },
+      { find: /^crossbuck\/client$/, replacement: fileURLToPath(new URL("./src/client/index.ts", import.meta.url)) },
       {
         find: "virtual:crossbuck/document",
         replacement: fileURLToPath(new URL("./test/helpers/document-stub.ts", import.meta.url)),
@@ -17,7 +17,7 @@ export default defineConfig({
   test: {
     projects: [
       { extends: true, test: { name: "server", include: ["test/server/**/*.test.ts"], environment: "node" } },
-      { extends: true, test: { name: "transform", include: ["test/transform/**/*.test.ts"], environment: "node" } },
+      { extends: true, test: { name: "vite", include: ["test/vite/**/*.test.ts"], environment: "node" } },
       {
         extends: true,
         test: { name: "client", include: ["test/client/**/*.test.{ts,tsx}"], environment: "happy-dom" },

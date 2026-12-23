@@ -8,7 +8,7 @@ import {
   type HttpMethod,
   type PageLoaders,
 } from "crossbuck";
-import { componentsExportName } from "../../src/page-module.js";
+import { componentsExportName } from "../../src/shared/page-exports.js";
 import { TestDocument } from "./document.js";
 
 export type TestPage<E extends Env = BlankEnv> = Partial<Record<Exclude<HttpMethod, "GET"> | "ALL", Handler<E>>> & {

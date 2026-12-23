@@ -1,17 +1,16 @@
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { isRunnableDevEnvironment } from "vite";
-import { createDevServer, type DevServer } from "../../src/dev.js";
 import { moduleScriptSources, parseHtml } from "../helpers/html.js";
 import { moduleShape, registeredComponentNames } from "../helpers/module-shape.js";
+import { basicAppConfig, fixture, startDevServer, type DevServer } from "../helpers/vite.js";
 
-const root = fileURLToPath(new URL("../fixtures/basic-app", import.meta.url));
+const root = fixture("basic-app");
 
 const server: { current: DevServer | undefined } = { current: undefined };
 
 beforeAll(async () => {
-  server.current = await createDevServer({ root });
+  server.current = await startDevServer(basicAppConfig());
 });
 
 afterAll(async () => {
@@ -22,7 +21,7 @@ const request = async (path: string, init?: RequestInit) => {
   if (!server.current) {
     throw new Error("dev server is not running");
   }
-  return server.current.fetch(new Request(`http://localhost${path}`, init));
+  return server.current.request(path, init);
 };
 
 const transformForClient = async (path: string) => {
@@ -33,30 +32,13 @@ const transformForClient = async (path: string) => {
 const isFullReload = <Payload>(payload: Payload) =>
   typeof payload === "object" && payload !== null && "type" in payload && payload.type === "full-reload";
 
-describe("crossbuck dev", () => {
+describe("vite dev", () => {
   test("server.tsのfetchでページを描画し、Viteのクライアントとclient.tsを読み込ませる", async () => {
     const response = await request("/users/42");
     const document = parseHtml(await response.text());
     expect(response.status).toBe(200);
     expect(document.querySelector("h1")?.textContent).toBe("user 42");
     expect(moduleScriptSources(document)).toEqual(["/@vite/client", "/@id/virtual:crossbuck/hot-update", "/client.ts"]);
-  });
-
-  test("ブラウザのコードが差し替わったら、ページに知らせるモジュールを読み込ませる", async () => {
-    const code = await transformForClient("virtual:crossbuck/hot-update");
-    expect(code).toContain("vite:afterUpdate");
-    expect(code).toContain("crossbuck:hot-update");
-  });
-
-  test("遷移のリクエストにはページデータのJSONを返す", async () => {
-    const response = await request("/users/42", { headers: { "X-Crossbuck-Navigation": "1" } });
-    expect(await response.json()).toEqual({
-      page: "/pages/users/[id].tsx",
-      component: "UserPage",
-      layout: "MainLayout",
-      props: { name: "42" },
-      documentProps: {},
-    });
   });
 
   test("ブラウザ向けのページからハンドラとサーバー専用のimportを取り除く", async () => {

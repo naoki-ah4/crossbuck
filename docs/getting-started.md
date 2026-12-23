@@ -20,7 +20,7 @@ npm install
 npm run dev
 ```
 
-ブラウザで `http://localhost:3000` を開くと、`pages/index.tsx` が表示されます。
+ブラウザで `http://localhost:5173` を開くと、`pages/index.tsx` が表示されます。
 
 ```tsx
 // pages/index.tsx

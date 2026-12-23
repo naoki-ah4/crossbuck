@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { unstable_startWorker } from "wrangler";
-import { runBuild } from "../../../../src/build.js";
+import { createBuilder } from "vite";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -19,7 +19,10 @@ afterEach(async () => {
   );
 });
 
-const build = async () => runBuild({ root });
+const build = async () => {
+  const builder = await createBuilder({ root });
+  await builder.buildApp();
+};
 
 const startWorker = async (config: string): Promise<Worker> => {
   const worker = await unstable_startWorker({

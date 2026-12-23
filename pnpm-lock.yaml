@@ -230,6 +230,9 @@ importers:
 
   examples/basic-node:
     dependencies:
+      '@hono/node-server':
+        specifier: ^2.1.13
+        version: 2.1.13(hono@5.0.0)
       crossbuck:
         specifier: workspace:*
         version: link:../../packages/crossbuck
@@ -243,6 +246,9 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
+      '@types/node':
+        specifier: ^24.19.5
+        version: 24.19.5
       '@types/react':
         specifier: ^19.3.4
         version: 19.3.4
@@ -261,6 +267,9 @@ importers:
 
   examples/playground:
     dependencies:
+      '@hono/node-server':
+        specifier: ^2.1.13
+        version: 2.1.13(hono@5.0.0)
       crossbuck:
         specifier: workspace:*
         version: link:../../packages/crossbuck
@@ -308,12 +317,6 @@ importers:
       '@hono/node-server':
         specifier: ^2.1.13
         version: 2.1.13(hono@5.0.0)
-      '@oxc-project/types':
-        specifier: 0.163.0
-        version: 0.163.0
-      oxc-parser:
-        specifier: 0.163.0
-        version: 0.163.0
       oxc-walker:
         specifier: 1.1.1
         version: 1.1.1(@oxc-project/types@0.163.0)(oxc-parser@0.163.0)(rolldown@1.2.19)
@@ -348,9 +351,6 @@ importers:
       react-dom:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
-      valibot:
-        specifier: ^1.6.0
-        version: 1.6.0(typescript@7.0.2)
       vite:
         specifier: ^8.4.4
         version: 8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
@@ -3194,7 +3194,8 @@ snapshots:
 
   '@oxc-project/types@0.162.0': {}
 
-  '@oxc-project/types@0.163.0': {}
+  '@oxc-project/types@0.163.0':
+    optional: true
 
   '@oxfmt/binding-android-arm-eabi@0.83.0':
     optional: true
@@ -4199,6 +4200,7 @@ snapshots:
       '@oxc-parser/binding-win32-arm64-msvc': 0.163.0
       '@oxc-parser/binding-win32-ia32-msvc': 0.163.0
       '@oxc-parser/binding-win32-x64-msvc': 0.163.0
+    optional: true
 
   oxc-walker@1.1.1(@oxc-project/types@0.163.0)(oxc-parser@0.163.0)(rolldown@1.2.19):
     optionalDependencies:

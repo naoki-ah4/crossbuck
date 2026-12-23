@@ -9,7 +9,7 @@ import {
   type DocumentPropsResolver,
   type PageLoaders,
 } from "crossbuck";
-import { unmountHydratedRoot } from "../../src/client-root.js";
+import { unmountHydratedRoot } from "../../src/client/hydrated-root.js";
 import { TestDocument } from "./document.js";
 
 type RegisteredListener = {

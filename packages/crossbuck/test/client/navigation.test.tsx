@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { navigate } from "crossbuck/client";
-import { json, redirect, render, type HandlerContext } from "crossbuck";
+import { redirect, render, type HandlerContext } from "crossbuck";
 import { page } from "../helpers/app.js";
 import { createClientTest } from "../helpers/client.js";
 
@@ -67,7 +67,7 @@ const { open, navigationRequests, requests } = createClientTest({
     components: { GuidePage },
   }),
   "/pages/old-guide.tsx": page({ GET: () => redirect("/guide") }),
-  "/pages/api.tsx": page({ GET: () => json({ ok: true }) }),
+  "/pages/api.tsx": page({ GET: () => Response.json({ ok: true }) }),
   "/pages/plain.tsx": page({
     GET: () =>
       new Response("<!doctype html><html><body><h1>plain</h1></body></html>", {

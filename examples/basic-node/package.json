@@ -3,18 +3,20 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "crossbuck dev",
-    "build": "crossbuck build",
+    "dev": "vite",
+    "build": "vite build",
     "start": "node dist/server/node.js",
     "typecheck": "tsc"
   },
   "dependencies": {
+    "@hono/node-server": "^2.1.13",
     "crossbuck": "workspace:*",
     "hono": "^5.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",

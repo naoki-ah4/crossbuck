@@ -34,6 +34,21 @@ const pages = {
   "/pages/json.tsx": page({ GET: withCookie(() => json({ ok: true }, { status: 201 })) }),
   "/pages/error.tsx": page({ GET: withCookie(() => error(403)) }),
   "/pages/raw.tsx": page({ GET: withCookie(() => new Response("raw")) }),
+  "/pages/json-with-init.tsx": page({
+    GET: withCookie(() => json({ ok: true }, { headers: { "X-T": "from-json", "Set-Cookie": "b=2" } })),
+  }),
+  "/pages/throw.tsx": page({
+    GET: withCookie(() => {
+      throw new Error("failed");
+    }),
+  }),
+  "/pages/vary.tsx": page({
+    GET: ({ c }: HandlerContext) => {
+      c.header("Vary", "Cookie");
+      return render(CookiePage, {});
+    },
+    components: { CookiePage },
+  }),
 };
 
 const errorPage = page({
@@ -93,6 +108,23 @@ describe("c.header() と setCookie() で設定したヘッダー", () => {
     const response = await requestWithoutErrorPage("/error");
     expect(response.status).toBe(403);
     expectContextHeaders(response);
+  });
+
+  test("json() の init に同じ名前があれば、そちらを使う。Set-Cookie は両方入る", async () => {
+    const response = await request("/json-with-init");
+    expect(response.headers.get("X-T")).toBe("from-json");
+    expect(response.headers.getSetCookie()).toEqual(["a=1; Path=/", "b=2"]);
+  });
+
+  test("ハンドラで例外が起きたときのエラー画面の応答に入る", async () => {
+    const response = await request("/throw");
+    expect(response.status).toBe(500);
+    expectContextHeaders(response);
+  });
+
+  test("Vary は render() の応答で Crossbuck が付ける値と両方入る", async () => {
+    const response = await request("/vary");
+    expect(response.headers.get("Vary")).toBe("Cookie, X-Crossbuck-Navigation");
   });
 
   test("ハンドラが自分で作った Response には入らない", async () => {

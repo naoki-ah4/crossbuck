@@ -121,9 +121,17 @@ const withHeader = (response: Response, name: string, value: string): Response =
   return copied;
 };
 
-/** `c.header()` や `setCookie()` で設定したヘッダーを入れて作り直す */
-const withContextHeaders = <E extends Env>(c: Context<E>, response: Response): Response =>
-  c.newResponse(response.body, response);
+/** `c.header()` や `setCookie()` で設定したヘッダーを入れて作り直す。`Vary` は上書きせずに足す */
+const withContextHeaders = <E extends Env>(c: Context<E>, response: Response): Response => {
+  const withoutVary = new Response(response.body, response);
+  const vary = withoutVary.headers.get("Vary");
+  withoutVary.headers.delete("Vary");
+  const merged = c.newResponse(withoutVary.body, withoutVary);
+  if (vary !== null) {
+    merged.headers.append("Vary", vary);
+  }
+  return merged;
+};
 
 const toPageData = <M>(key: string, page: M, result: RenderResult, documentProps: object): PageData => {
   if (typeof result.component !== "function") {

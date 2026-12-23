@@ -31,7 +31,7 @@ export const GET = () => render(HomePage, { message: "Hello, Crossbuck!" });
 const HomePage = ({ message }: { message: string }) => <h1>{message}</h1>;
 ```
 
-`GET` がこのページへのGETリクエストを受けるハンドラです。`render()` で、描画するコンポーネントとpropsを返します。ファイルを保存すると、ブラウザに反映されます。
+`GET` がこのページへのGETリクエストを受けるハンドラです。`render()` で、描画するコンポーネントとpropsを返します。ファイルを保存すると、ブラウザに反映されます。コンポーネントや `GET` を書き換えたときは、`GET` を実行し直し、`useState` などの状態を残したまま新しいpropsで描画します。
 
 ## 3. ページを足す
 

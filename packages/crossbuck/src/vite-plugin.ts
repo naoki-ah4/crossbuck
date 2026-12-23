@@ -3,6 +3,7 @@ import { isBuiltin } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin, ResolvedConfig, Rolldown } from "vite";
+import { hotUpdateEventName } from "./page-module.js";
 import {
   createPageKeyResolver,
   createPageMatcher,
@@ -10,10 +11,12 @@ import {
   type PageKeyResolver,
   type PageMatcher,
 } from "./page-patterns.js";
-import { builtinImportError, transformPageModule } from "./page-transform.js";
+import { builtinImportError, stripTypes, transformPageModule } from "./page-transform.js";
 
 const documentModuleId = "virtual:crossbuck/document";
 const resolvedDocumentModuleId = `\0${documentModuleId}`;
+const hotUpdateModuleId = "virtual:crossbuck/hot-update";
+const resolvedHotUpdateModuleId = `\0${hotUpdateModuleId}`;
 export const serverEntryModuleId = "virtual:crossbuck/server-entry";
 const resolvedServerEntryModuleId = `\0${serverEntryModuleId}`;
 const nodeEntryModuleId = "virtual:crossbuck/node-entry";
@@ -93,7 +96,7 @@ type ClientEntry = {
 };
 
 const devClientEntry = (clientEntry: string): ClientEntry => ({
-  modules: ["/@vite/client", `/${clientEntry}`],
+  modules: ["/@vite/client", `/@id/${hotUpdateModuleId}`, `/${clientEntry}`],
   preloads: [],
   styles: [],
   pageStyles: {},
@@ -162,6 +165,12 @@ const builtClientEntry = ({ file, imports, css, pageCss }: ClientEntryOutput, ba
     pageStyles: Object.fromEntries(Object.entries(pageCss).map(([key, files]) => [key, files.map(toUrl)])),
   };
 };
+
+const hotUpdateModule = `import.meta.hot.on("vite:afterUpdate", ({ updates }) => {
+  if (updates.some(({ type }) => type === "js-update")) {
+    window.dispatchEvent(new Event(${JSON.stringify(hotUpdateEventName)}));
+  }
+});`;
 
 const clientEntryModule = (clientEntry: ClientEntry): string =>
   `export const clientEntry = ${JSON.stringify(clientEntry)}`;
@@ -272,6 +281,9 @@ export const crossbuck = ({ pages, server, client, serveClient = true }: Crossbu
         if (id === documentModuleId) {
           return resolvedDocumentModuleId;
         }
+        if (id === hotUpdateModuleId) {
+          return resolvedHotUpdateModuleId;
+        }
         if (id === serverEntryModuleId) {
           return resolvedServerEntryModuleId;
         }
@@ -280,6 +292,9 @@ export const crossbuck = ({ pages, server, client, serveClient = true }: Crossbu
       },
     },
     load: (id) => {
+      if (id === resolvedHotUpdateModuleId) {
+        return hotUpdateModule;
+      }
       if (id === resolvedServerEntryModuleId) {
         const userEntry = JSON.stringify(state.serverEntryFile);
         if (state.command === "serve" || !serveClient) {
@@ -309,13 +324,15 @@ export const crossbuck = ({ pages, server, client, serveClient = true }: Crossbu
       state.clientEntryOutput = findClientEntryOutput(bundle, state.clientEntryFile, state.pageFiles);
     },
     transform: {
+      order: "pre",
       filter: { id: /\.[jt]sx?(\?.*)?$/ },
-      handler(code, id) {
+      async handler(code, id) {
         if (!state.pageFiles.isPage(id)) {
           return undefined;
         }
         const environment = this.environment.config.consumer === "server" ? "server" : "client";
-        return { code: transformPageModule(id, code, environment), map: null };
+        const stripped = await stripTypes(id, code);
+        return { code: transformPageModule(id, stripped.code, environment), map: stripped.map };
       },
     },
   };

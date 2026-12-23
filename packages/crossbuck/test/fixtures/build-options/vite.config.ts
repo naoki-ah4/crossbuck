@@ -5,6 +5,7 @@ import { crossbuck } from "../../../src/vite-plugin.js";
 const source = (file: string) => fileURLToPath(new URL(`../../../src/${file}`, import.meta.url));
 
 export default defineConfig({
+  base: process.env.FIXTURE_BASE,
   plugins: [
     crossbuck({
       pages: "./app/pages.tsx",

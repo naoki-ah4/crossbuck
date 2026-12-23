@@ -25,28 +25,42 @@ const findFile = async (clientDirectory: string, pathname: string): Promise<stri
   return fileStat?.isFile() ? filePath : undefined;
 };
 
-const fileResponse = async (filePath: string, pathname: string, method: string): Promise<Response> => {
+const fileResponse = async (filePath: string, clientPathname: string, method: string): Promise<Response> => {
   const headers = new Headers({
     "Content-Type": contentTypes.get(path.extname(filePath)) ?? "application/octet-stream",
   });
-  if (pathname.startsWith("/assets/")) {
+  if (clientPathname.startsWith("/assets/")) {
     headers.set("Cache-Control", "public, max-age=31536000, immutable");
   }
   return new Response(method === "HEAD" ? null : await readFile(filePath), { headers });
 };
 
-/** クライアントの出力にあるファイルへのGETとHEADに応え、それ以外をappのfetchに渡す */
-export const serveClientFiles = <App extends { fetch: FetchHandler }>(app: App, clientDirectoryUrl: URL): App => {
+const toClientPathname = (pathname: string, basePath: string): string | undefined =>
+  pathname.startsWith(basePath) ? `/${pathname.slice(basePath.length)}` : undefined;
+
+/**
+ * クライアントの出力にあるファイルへのGETとHEADに応え、それ以外をappのfetchに渡す
+ * @param basePath Viteの`base`。`/`で始まらないときは`/`として扱う
+ */
+export const serveClientFiles = <App extends { fetch: FetchHandler }>(
+  app: App,
+  clientDirectoryUrl: URL,
+  basePath = "/",
+): App => {
   const clientDirectory = path.resolve(fileURLToPath(clientDirectoryUrl));
+  const normalizedBasePath = basePath.startsWith("/") ? basePath : "/";
   return {
     ...app,
     fetch: async (request) => {
       if (request.method !== "GET" && request.method !== "HEAD") {
         return app.fetch(request);
       }
-      const { pathname } = new URL(request.url);
-      const filePath = await findFile(clientDirectory, pathname).catch(() => undefined);
-      return filePath ? fileResponse(filePath, pathname, request.method) : app.fetch(request);
+      const clientPathname = toClientPathname(new URL(request.url).pathname, normalizedBasePath);
+      if (clientPathname === undefined) {
+        return app.fetch(request);
+      }
+      const filePath = await findFile(clientDirectory, clientPathname).catch(() => undefined);
+      return filePath ? fileResponse(filePath, clientPathname, request.method) : app.fetch(request);
     },
   };
 };

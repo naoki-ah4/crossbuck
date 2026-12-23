@@ -192,6 +192,15 @@ export const crossbuck = ({ pages, server, client, serveClient = true }: Crossbu
         }
       });
     },
+    hotUpdate({ file, modules, server }) {
+      if (this.environment.config.consumer !== "server" || modules.length === 0) {
+        return;
+      }
+      const client = server.environments.client;
+      if (client && !client.moduleGraph.getModulesByFile(file)?.size) {
+        client.hot.send({ type: "full-reload", path: "*", triggeredBy: file });
+      }
+    },
     async resolveId(id) {
       if (id === documentModuleId) {
         return resolvedDocumentModuleId;
@@ -211,7 +220,7 @@ export const crossbuck = ({ pages, server, client, serveClient = true }: Crossbu
         return [
           `import app from ${userEntry}`,
           `import { serveClientFiles } from ${JSON.stringify(serveClientModuleId)}`,
-          `export default serveClientFiles(app, new URL("../client/", import.meta.url))`,
+          `export default serveClientFiles(app, new URL("../client/", import.meta.url), ${JSON.stringify(state.base)})`,
         ].join(";");
       }
       if (id !== resolvedDocumentModuleId) {

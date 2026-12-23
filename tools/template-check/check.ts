@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -9,6 +9,14 @@ const workDirectory = mkdtempSync(join(tmpdir(), "crossbuck-template-check-"));
 const project = join(workDirectory, "app");
 
 const run = (command: string, args: string[], cwd: string) => execFileSync(command, args, { cwd, stdio: "inherit" });
+
+const runAndReadOutput = (command: string, args: string[], cwd: string) => {
+  const result = spawnSync(command, args, { cwd, encoding: "utf8", stdio: ["inherit", "pipe", "pipe"] });
+  const output = result.stdout + result.stderr;
+  process.stdout.write(output);
+  if (result.status !== 0) throw new Error(command + " " + args.join(" ") + " が失敗しました");
+  return output;
+};
 
 const findFreePort = () =>
   new Promise<number>((resolvePort, reject) => {
@@ -106,6 +114,24 @@ const main = async () => {
     }
   } finally {
     worker.kill();
+  }
+
+  const playgroundProject = join(workDirectory, "playground-app");
+  run(
+    "node",
+    [
+      join(root, "packages/create-crossbuck/dist/index.js"),
+      playgroundProject,
+      "--template",
+      join(root, "examples/playground"),
+    ],
+    workDirectory,
+  );
+  run("npm", ["pkg", "set", "dependencies.crossbuck=file:" + tarball], playgroundProject);
+  run("npm", ["install"], playgroundProject);
+  run("npm", ["run", "typecheck"], playgroundProject);
+  if (runAndReadOutput("npm", ["run", "build"], playgroundProject).includes("Failed to load tsconfig")) {
+    throw new Error("playground のビルドで tsconfig を読めませんでした");
   }
 };
 

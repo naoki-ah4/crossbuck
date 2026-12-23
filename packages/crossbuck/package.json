@@ -1,6 +1,6 @@
 {
   "name": "crossbuck",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "description": "普通に書けるReactフレームワーク。RSCなし、暗黙動作なし。",
   "license": "MIT",
   "repository": {

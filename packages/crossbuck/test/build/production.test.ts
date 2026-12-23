@@ -50,6 +50,11 @@ const staticImportUrlsOf = async (url: string): Promise<string[]> =>
 
 const homeDocument = async () => parseHtml(await (await request("/")).text());
 
+const stylesheetContentsOf = async (pathname: string): Promise<string[]> => {
+  const document = parseHtml(await (await request(pathname)).text());
+  return Promise.all(headStylesheetHrefs(document).map((href) => readFile(clientFile(href), "utf8")));
+};
+
 const clientAssetContents = async () => {
   const assetsDirectory = path.join(output.directory, "client/assets");
   const files = await readdir(assetsDirectory);
@@ -78,8 +83,18 @@ describe("crossbuck build", () => {
 
   test("HTMLはclient.tsがimportするCSSを<head>で読み込ませる", async () => {
     const styles = headStylesheetHrefs(await homeDocument());
-    expect(styles).toHaveLength(1);
-    expect(styles[0]).toMatch(/^\/assets\/client-[\w-]+\.css$/);
+    expect(styles.filter((href) => /^\/assets\/client-[\w-]+\.css$/.test(href))).toHaveLength(1);
+  });
+
+  test("HTMLは描画するページと、それが静的にimportするモジュールのCSSを<head>で読み込ませる", async () => {
+    const pageStyle = "color:#040506";
+    const layoutStyle = "padding:1px";
+    const homeStyles = (await stylesheetContentsOf("/")).join("");
+    expect(homeStyles).toContain(pageStyle);
+    expect(homeStyles).toContain(layoutStyle);
+    const userStyles = (await stylesheetContentsOf("/users/42")).join("");
+    expect(userStyles).toContain(layoutStyle);
+    expect(userStyles).not.toContain(pageStyle);
   });
 
   test("HTMLが指すファイルはすべてクライアントの出力にある", async () => {

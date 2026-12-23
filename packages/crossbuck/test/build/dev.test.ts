@@ -1,5 +1,6 @@
+import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { isRunnableDevEnvironment } from "vite";
 import { createDevServer, type DevServer } from "../../src/dev.js";
 import { moduleScriptSources, parseHtml } from "../helpers/html.js";
@@ -86,5 +87,23 @@ describe("crossbuck dev", () => {
     const pageModule = await ssr.runner.import<Record<string, object>>("/pages/users/[id].tsx");
     expect(typeof pageModule.GET).toBe("function");
     expect(registeredComponentNames(pageModule)).toEqual(["MainLayout", "UserPage"]);
+  });
+
+  test("ハンドラだけが使うファイルを保存すると、ブラウザを読み直させる", async () => {
+    const vite = server.current?.vite;
+    const client = vite?.environments.client;
+    if (!vite || !client) {
+      throw new Error("dev server is not running");
+    }
+    await request("/users/42");
+    const send = vi.spyOn(client.hot, "send");
+    try {
+      vite.watcher.emit("change", path.join(root, "lib/users.ts"));
+      await vi.waitFor(() => {
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "full-reload" }));
+      });
+    } finally {
+      send.mockRestore();
+    }
   });
 });

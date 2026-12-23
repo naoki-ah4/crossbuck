@@ -19,6 +19,9 @@ const ownModuleIds = new Map([
 
 const browserExternalId = "__vite-browser-external";
 
+/** Vite は依存の走査で `scan: true` を渡すが、フックの型には無い */
+const isDependencyScan = (options: object) => "scan" in options && options.scan === true;
+
 export const defaultOutDir = "dist";
 
 export type OutputDirectories = {
@@ -192,7 +195,7 @@ export const crossbuck = ({ pages, server, client, serveClient = true }: Crossbu
     resolveId: {
       order: "pre",
       async handler(id, importer, options) {
-        if (importer && this.environment.config.consumer === "client" && isBuiltin(id)) {
+        if (importer && !isDependencyScan(options) && this.environment.config.consumer === "client" && isBuiltin(id)) {
           const resolved = await this.resolve(id, importer, { ...options, skipSelf: true });
           if (resolved?.id.startsWith(browserExternalId)) {
             throw builtinImportError(importer, [id]);

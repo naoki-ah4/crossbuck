@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { runBuild } from "../../src/build.js";
+import { createDevServer } from "../../src/dev.js";
 import { errorMessageOf } from "../helpers/errors.js";
 
 const fixture = (name: string) => fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url));
@@ -27,5 +28,21 @@ describe("ブラウザ向けのコードに残ったNodeの組み込みモジュ
 
   test("aliasで別のモジュールに置き換わる組み込みモジュール名のimportは、ビルドできる", async () => {
     await expect(runBuild({ root: fixture("builtin-alias"), outDir: output.directory })).resolves.toBeUndefined();
+  });
+
+  test("ハンドラだけで組み込みモジュールを使うページは、devの依存の走査でエラーにしない", async () => {
+    const root = fixture("builtin-handler");
+    const server = await createDevServer({ root });
+    try {
+      const scanOptions = { kind: "import-statement", scan: true } as const;
+      const resolveForScan = server.vite.environments.client?.pluginContainer.resolveId(
+        "node:fs",
+        path.join(root, "pages", "file.tsx"),
+        scanOptions,
+      );
+      await expect(resolveForScan).resolves.toBeDefined();
+    } finally {
+      await server.close();
+    }
   });
 });

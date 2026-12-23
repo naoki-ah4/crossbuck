@@ -96,3 +96,21 @@ export const createPageMatcher = (patterns: readonly string[], root: string, fil
     return matchesAffirmed(filePath) && !matchesNegated(filePath);
   };
 };
+
+export type PageKeyResolver = (file: string) => string;
+
+/** Viteのimport.meta.globと同じ規則で、ページのファイルからglobのキーを作る */
+export const createPageKeyResolver = (patterns: readonly string[], root: string, file: string): PageKeyResolver => {
+  const isRelative = patterns.every((pattern) => pattern.startsWith(".") || pattern.startsWith("!"));
+  const toPosix = (filePath: string) => filePath.split(path.sep).join(path.posix.sep);
+  const withDotPrefix = (relativePath: string) =>
+    relativePath.startsWith("./") || relativePath.startsWith("../") ? relativePath : `./${relativePath}`;
+  return (pageFile) => {
+    const filePath = toFilePath(pageFile);
+    if (isRelative) {
+      return withDotPrefix(toPosix(path.relative(path.dirname(file), filePath)));
+    }
+    const fromRoot = toPosix(path.relative(root, filePath));
+    return fromRoot.startsWith("./") || fromRoot.startsWith("../") ? fromRoot : `/${fromRoot}`;
+  };
+};

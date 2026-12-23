@@ -139,13 +139,6 @@ export default defineConfig({
 
 `crossbuck dev` と `crossbuck build` は、このプラグインが入っていなければエラーで止まります。
 
-`@vitejs/plugin-react` は入れなくても動きます。devでコンポーネントを書き換えたときに `useState` などの状態を残したいときは、`plugins` に `react()` を足し、`client.ts` の最初の行に次のimportを書きます。importがないと、devでハイドレートされません。
-
-```ts
-// client.ts
-import "@vitejs/plugin-react/preamble";
-```
-
 ### 7. tsconfig.json
 
 ```json

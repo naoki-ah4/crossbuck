@@ -24,7 +24,9 @@ dist/
 
 ## 静的ファイルの配信
 
-`crossbuck()` の `serveClient` が `true`(既定)のとき、`server/index.js` の `fetch` は、`client/` にあるファイルへの `GET` と `HEAD` に応え、それ以外のリクエストを自分の `fetch` に渡します。NodeでもBunでも同じです。
+`crossbuck()` の `serveClient` が `true`(既定)のとき、`server/index.js` の `fetch` は、Vite の `base` を付けた URL で `client/` にあるファイルへの `GET` と `HEAD` に応え、それ以外のリクエストを自分の `fetch` に渡します。NodeでもBunでも同じです。
+
+`base` を付けない URL では `client/` のファイルを配信しません。`base` が `/` で始まらないときは、`/` として扱います。
 
 `/assets/` 以下のファイルには `Cache-Control: public, max-age=31536000, immutable` を付けます。
 

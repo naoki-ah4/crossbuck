@@ -205,7 +205,7 @@ export const crossbuck = ({ pages, server, client, serveClient = true }: Crossbu
         return [
           `import app from ${userEntry}`,
           `import { serveClientFiles } from ${JSON.stringify(serveClientModuleId)}`,
-          `export default serveClientFiles(app, new URL("../client/", import.meta.url))`,
+          `export default serveClientFiles(app, new URL("../client/", import.meta.url), ${JSON.stringify(state.base)})`,
         ].join(";");
       }
       if (id !== resolvedDocumentModuleId) {

@@ -248,10 +248,10 @@ const runNavigation = async (url: string, { commitHistory, reload, scroll }: Nav
 
 /** ハンドラを実行し直し、コンポーネントの状態を残したまま、今のページのpropsを新しくする */
 const refreshPage = async (): Promise<void> => {
-  const { latestNavigationId } = runtime;
   const refreshId = ++runtime.latestRefreshId;
-  const result = await requestNavigation(location.href).catch(() => failedNavigation);
-  if (latestNavigationId !== runtime.latestNavigationId || refreshId !== runtime.latestRefreshId) {
+  const url = location.href;
+  const result = await requestNavigation(url).catch(() => failedNavigation);
+  if (url !== location.href || refreshId !== runtime.latestRefreshId) {
     return;
   }
   const current = viewStore.get();

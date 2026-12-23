@@ -17,6 +17,8 @@ const ownModuleIds = new Map([
   [serveClientModuleId, "./serve-client.js"],
 ]);
 
+const browserExternalId = "__vite-browser-external";
+
 export const defaultOutDir = "dist";
 
 export type OutputDirectories = {
@@ -189,9 +191,13 @@ export const crossbuck = ({ pages, server, client, serveClient = true }: Crossbu
     },
     resolveId: {
       order: "pre",
-      async handler(id, importer) {
+      async handler(id, importer, options) {
         if (importer && this.environment.config.consumer === "client" && isBuiltin(id)) {
-          throw builtinImportError(importer, [id]);
+          const resolved = await this.resolve(id, importer, { ...options, skipSelf: true });
+          if (resolved?.id.startsWith(browserExternalId)) {
+            throw builtinImportError(importer, [id]);
+          }
+          return resolved;
         }
         if (id === documentModuleId) {
           return resolvedDocumentModuleId;

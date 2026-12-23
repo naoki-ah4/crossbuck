@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { runBuild } from "../../src/build.js";
 import { errorMessageOf } from "../helpers/errors.js";
 
-const root = fileURLToPath(new URL("../fixtures/builtin-import", import.meta.url));
+const fixture = (name: string) => fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url));
 
 const output = { directory: "" };
 
@@ -20,8 +20,12 @@ afterAll(async () => {
 
 describe("ブラウザ向けのコードに残ったNodeの組み込みモジュール", () => {
   test("ページが別のファイル経由でimportしていても、ビルドをエラーにする", async () => {
-    const message = await errorMessageOf(() => runBuild({ root, outDir: output.directory }));
+    const message = await errorMessageOf(() => runBuild({ root: fixture("builtin-import"), outDir: output.directory }));
     expect(message).toContain("node:fs");
     expect(message).toContain(path.join("lib", "file.ts"));
+  });
+
+  test("aliasで別のモジュールに置き換わる組み込みモジュール名のimportは、ビルドできる", async () => {
+    await expect(runBuild({ root: fixture("builtin-alias"), outDir: output.directory })).resolves.toBeUndefined();
   });
 });

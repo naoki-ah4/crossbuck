@@ -1,7 +1,7 @@
 import { createElement, useEffect } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { hydratedRoot } from "./hydrated-root.js";
-import { handlePopState } from "./navigate.js";
+import { handlePopState, restoreScroll } from "./navigate.js";
 import { refreshPage } from "./refresh.js";
 import { type RootProps, Root } from "./root.js";
 import { createRouteMatcher } from "./route-matcher.js";
@@ -66,4 +66,8 @@ export const hydrate = async <M, P extends object = Record<never, never>>(
       }),
     );
   });
+  // navigate()で離れた履歴を読み直したときは、ブラウザがスクロールを復元しない
+  if (history.scrollRestoration === "manual") {
+    restoreScroll(history.state);
+  }
 };

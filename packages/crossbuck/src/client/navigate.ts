@@ -84,6 +84,11 @@ export const navigate = async (url: string, { replace = false }: NavigateOptions
   });
 };
 
+export const restoreScroll = <T>(state: T) => {
+  window.scrollTo(0, readScrollY(state));
+  history.scrollRestoration = "auto";
+};
+
 export const handlePopState = async (event: PopStateEvent): Promise<void> => {
   const isSamePage = viewStore.get()?.pageInstanceKey === toPageInstanceKey(location.href);
   if (isSamePage && history.scrollRestoration === "auto") {
@@ -93,9 +98,6 @@ export const handlePopState = async (event: PopStateEvent): Promise<void> => {
   await runNavigation(location.href, {
     commitHistory: () => true,
     reload: () => location.reload(),
-    scroll: () => {
-      window.scrollTo(0, readScrollY(event.state));
-      history.scrollRestoration = "auto";
-    },
+    scroll: () => restoreScroll(event.state),
   });
 };

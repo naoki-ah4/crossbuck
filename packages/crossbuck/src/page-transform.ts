@@ -116,6 +116,23 @@ const findHandlerExportEdits = (program: ESTree.Program, code: string): Edit[] =
 const componentsExport = (names: ReadonlySet<string>): string =>
   names.size === 0 ? "" : `\nexport const ${componentsExportName} = { ${[...names].join(", ")} };\n`;
 
+const jsxElementReferenceName = (name: ESTree.JSXElementName): string | undefined => {
+  if (name.type === "JSXIdentifier") {
+    return /^[a-z]/.test(name.name) ? undefined : name.name;
+  }
+  if (name.type === "JSXMemberExpression") {
+    return jsxElementReferenceName(name.object);
+  }
+  return undefined;
+};
+
+const referencedName = (node: ESTree.Node, parent: ESTree.Node | null): string | undefined => {
+  if (node.type === "Identifier") {
+    return isReferenceIdentifier(node, parent) ? node.name : undefined;
+  }
+  return node.type === "JSXOpeningElement" ? jsxElementReferenceName(node.name) : undefined;
+};
+
 const findReferencedTopLevelNames = (program: ESTree.Program): Set<string> => {
   const scopeTracker = new ScopeTracker({ preserveExitedScopes: true });
   walk(program, { scopeTracker });
@@ -124,11 +141,9 @@ const findReferencedTopLevelNames = (program: ESTree.Program): Set<string> => {
   walk(program, {
     scopeTracker,
     enter: (node, parent) => {
-      if (node.type !== "Identifier" || !isReferenceIdentifier(node, parent)) {
-        return;
-      }
-      if (scopeTracker.getDeclaration(node.name)?.scope === "") {
-        names.add(node.name);
+      const name = referencedName(node, parent);
+      if (name && scopeTracker.getDeclaration(name)?.scope === "") {
+        names.add(name);
       }
     },
   });

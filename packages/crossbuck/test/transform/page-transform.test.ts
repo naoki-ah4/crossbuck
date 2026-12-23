@@ -195,6 +195,25 @@ const Page = ({ user }: { user: User }) => <p>{user.name}</p>;
     expect(shape.imports).toEqual({});
   });
 
+  test("ハンドラとJSXの要素名の両方で使うimportは残す", () => {
+    const code = `
+import { render } from "crossbuck";
+import { Markdown } from "./markdown";
+import * as UI from "./ui";
+import { section } from "./section";
+export const GET = () => render(Page, { html: Markdown.toHtml("# hi"), label: UI.label, title: section("x") });
+const Page = ({ html, label }: { html: string; label: string }) => (
+  <section>
+    <UI.Button>{label}</UI.Button>
+    <Markdown html={html} />
+  </section>
+);
+`;
+    const shape = moduleShape(transformPageModule("/project/pages/example.tsx", code, "client"));
+    expect(shape.syntaxErrors).toEqual([]);
+    expect(shape.imports).toEqual({ "./markdown": ["Markdown"], "./ui": ["UI"] });
+  });
+
   test("export { GET } の形とクラスの宣言も扱う", () => {
     const code = `
 import { Client } from "./server-client";

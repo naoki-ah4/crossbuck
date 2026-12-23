@@ -98,27 +98,37 @@ describe("devでブラウザのコードが差し替わったあと", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
-  test("遷移の途中で差し替わっても、遷移が先に終わったらページを読み直さない", async () => {
+  test("遷移の途中で差し替わったら、遷移が終わったあとに遷移先のハンドラを実行し直す", async () => {
     await open("/other");
     const reload = vi.spyOn(location, "reload").mockImplementation(() => undefined);
     const releases = holdResponses();
     const navigation = navigate("/message");
     await vi.waitFor(() => expect(releases).toHaveLength(1));
-    const fetchFromServer = window.fetch.bind(window);
-    const refreshResponse: { release: () => void } = { release: () => undefined };
-    vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) => {
-      const response = await fetchFromServer(...args);
-      await new Promise<void>((resolve) => {
-        refreshResponse.release = resolve;
-      });
-      return response;
-    });
+    heldResponses.releases = undefined;
+    server.message = "v2";
     notifyHotUpdate();
     releases[0]?.();
     await navigation;
-    refreshResponse.release();
+    await vi.waitFor(() => expect(text("h1")).toBe("v2"));
+    expect(location.pathname).toBe("/message");
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  test("実行し直しの応答が遷移より遅く届いても、ページを読み直さない", async () => {
+    await open("/message");
+    const reload = vi.spyOn(location, "reload").mockImplementation(() => undefined);
+    const releases = holdResponses();
+    const navigation = navigate("/message?next");
+    await vi.waitFor(() => expect(releases).toHaveLength(1));
+    server.message = "v2";
+    notifyHotUpdate();
+    await vi.waitFor(() => expect(releases).toHaveLength(2));
+    heldResponses.releases = undefined;
+    releases[0]?.();
+    await navigation;
+    releases[1]?.();
+    await vi.waitFor(() => expect(text("h1")).toBe("v2"));
     await waitForPendingWork();
-    expect(text("h1")).toBe("v1");
     expect(reload).not.toHaveBeenCalled();
   });
 

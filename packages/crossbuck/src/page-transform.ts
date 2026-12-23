@@ -12,7 +12,7 @@ type Edit = {
 };
 
 /** 型だけに使うimportも、tsconfigのverbatimModuleSyntaxによらず取り除く */
-export const stripTypes = (id: string, code: string) =>
+export const stripTypes = (id: string, code: string): ReturnType<typeof transformWithOxc> =>
   transformWithOxc(code, id, { jsx: "preserve", typescript: { onlyRemoveTypeImports: false } });
 
 const parseProgram = (id: string, code: string): ESTree.Program => {

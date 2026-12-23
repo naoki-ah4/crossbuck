@@ -221,8 +221,28 @@ const renderView = (view: View) => {
   }
 };
 
+/** ハンドラを実行し直し、コンポーネントの状態を残したまま、今のページのpropsを新しくする */
+const refreshPage = async (): Promise<void> => {
+  const refreshId = ++runtime.latestRefreshId;
+  const current = viewStore.get();
+  const result = await requestNavigation(location.href).catch(() => failedNavigation);
+  if (current !== viewStore.get() || refreshId !== runtime.latestRefreshId) {
+    return;
+  }
+  if (
+    result.kind === "page" &&
+    result.view.pageData.page === current?.pageData.page &&
+    result.view.pageInstanceKey === current.pageInstanceKey
+  ) {
+    renderView(result.view);
+    return;
+  }
+  location.reload();
+};
+
 const runNavigation = async (url: string, { commitHistory, reload, scroll }: NavigationSteps): Promise<void> => {
   const navigationId = ++runtime.latestNavigationId;
+  const { latestRefreshId } = runtime;
   const result = await requestNavigation(url).catch(() => failedNavigation);
   if (navigationId !== runtime.latestNavigationId) {
     return;
@@ -244,26 +264,10 @@ const runNavigation = async (url: string, { commitHistory, reload, scroll }: Nav
   }
   renderView(result.view);
   scroll(result.url);
-};
-
-/** ハンドラを実行し直し、コンポーネントの状態を残したまま、今のページのpropsを新しくする */
-const refreshPage = async (): Promise<void> => {
-  const { latestNavigationId } = runtime;
-  const refreshId = ++runtime.latestRefreshId;
-  const result = await requestNavigation(location.href).catch(() => failedNavigation);
-  if (latestNavigationId !== runtime.latestNavigationId || refreshId !== runtime.latestRefreshId) {
-    return;
+  const hotUpdatedDuringNavigation = latestRefreshId !== runtime.latestRefreshId;
+  if (hotUpdatedDuringNavigation) {
+    void refreshPage();
   }
-  const current = viewStore.get();
-  if (
-    result.kind === "page" &&
-    result.view.pageData.page === current?.pageData.page &&
-    result.view.pageInstanceKey === current.pageInstanceKey
-  ) {
-    renderView(result.view);
-    return;
-  }
-  location.reload();
 };
 
 const decodeHash = (hash: string): string => {

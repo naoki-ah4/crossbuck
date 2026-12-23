@@ -1,1 +1,1 @@
-export const clientEntry = { modules: ["/client.ts"], preloads: [], styles: [] };
+export const clientEntry = { modules: ["/client.ts"], preloads: [], styles: [], pageStyles: {} };

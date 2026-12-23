@@ -13,9 +13,9 @@ export type DocumentToRender = {
 
 const serializePageData = (pageData: PageData): string => JSON.stringify(pageData).replaceAll("<", "\\u003c");
 
-/** 描画すると、ブラウザの入口が読み込むCSSとモジュールを `<head>` に入れる */
-const ClientAssets = () => {
-  for (const href of clientEntry.styles) {
+/** 描画すると、ブラウザの入口と描画するページが読み込むCSSとモジュールを `<head>` に入れる */
+const ClientAssets = ({ page }: { page: string }) => {
+  for (const href of [...clientEntry.styles, ...(clientEntry.pageStyles[page] ?? [])]) {
     preinit(href, { as: "style", precedence: "default" });
   }
   for (const href of clientEntry.preloads) {
@@ -42,7 +42,11 @@ export const renderToResponse = async (
 ): Promise<Response> => {
   const { layout, status = 200, headers } = result.options;
   const content = layout ? createElement(layout, null, result.element) : result.element;
-  const children = documentChildren(createElement(ClientAssets), serializePageData(pageData), content);
+  const children = documentChildren(
+    createElement(ClientAssets, { page: pageData.page }),
+    serializePageData(pageData),
+    content,
+  );
   const body = await renderDocument(document, children, clientEntry.modules);
   const responseHeaders = htmlHeaders(headers);
   responseHeaders.append("Vary", navigationHeader);

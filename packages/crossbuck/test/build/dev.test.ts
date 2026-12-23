@@ -30,6 +30,9 @@ const transformForClient = async (path: string) => {
   return result?.code ?? "";
 };
 
+const isFullReload = <Payload>(payload: Payload) =>
+  typeof payload === "object" && payload !== null && "type" in payload && payload.type === "full-reload";
+
 describe("crossbuck dev", () => {
   test("server.tsのfetchでページを描画し、Viteのクライアントとclient.tsを読み込ませる", async () => {
     const response = await request("/users/42");
@@ -102,6 +105,26 @@ describe("crossbuck dev", () => {
       await vi.waitFor(() => {
         expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "full-reload" }));
       });
+    } finally {
+      send.mockRestore();
+    }
+  });
+
+  test("ブラウザでも使うファイルを保存したときは、Viteの読み直しだけを送る", async () => {
+    const vite = server.current?.vite;
+    const client = vite?.environments.client;
+    if (!vite || !client) {
+      throw new Error("dev server is not running");
+    }
+    await request("/users/42");
+    await transformForClient("/layouts/main.tsx");
+    const send = vi.spyOn(client.hot, "send");
+    try {
+      vite.watcher.emit("change", path.join(root, "layouts/main.tsx"));
+      await vi.waitFor(() => {
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "full-reload" }));
+      });
+      expect(send.mock.calls.filter(([payload]) => isFullReload(payload))).toHaveLength(1);
     } finally {
       send.mockRestore();
     }

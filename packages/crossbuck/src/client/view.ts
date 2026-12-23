@@ -28,7 +28,7 @@ const createViewStore = () => {
 
 export const viewStore = createViewStore();
 
-const toPageInstanceKey = (url: string): string => {
+export const toPageInstanceKey = (url: string): string => {
   const { pathname, search } = new URL(url, location.href);
   return pathname + search;
 };

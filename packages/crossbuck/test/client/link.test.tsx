@@ -28,6 +28,9 @@ const LinksPage = ({ label }: { label: string }): ReactNode => (
     <Link href="#section" id="hash">
       hash
     </Link>
+    <Link href="#" id="empty-hash">
+      empty hash
+    </Link>
     <Link href="/next" id="prevented" onClick={preventBeforeLink}>
       prevented
     </Link>
@@ -108,6 +111,7 @@ describe("Link", () => {
     ["download", "download"],
     ["別のオリジン", "external"],
     ["同じページの#だけのリンク", "hash"],
+    ["同じページの空の#のリンク", "empty-hash"],
   ])("%sはブラウザに任せる", async (_, id) => {
     await open("/");
     expect(click(id)).toEqual({ defaultPrevented: false });

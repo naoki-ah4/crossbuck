@@ -1,5 +1,6 @@
 import { createElement, useEffect } from "react";
 import { hydrateRoot } from "react-dom/client";
+import { rememberScrollBeforeHashLink } from "./hash-link.js";
 import { hydratedRoot } from "./hydrated-root.js";
 import { handlePopState } from "./navigate.js";
 import { refreshPage } from "./refresh.js";
@@ -56,6 +57,7 @@ export const hydrate = async <M, P extends object = Record<never, never>>(
   viewStore.set(await runtime.loadView(initialPageData.pageData, location.href));
   history.scrollRestoration = "manual";
   window.addEventListener("popstate", (event) => void handlePopState(event));
+  window.addEventListener("click", rememberScrollBeforeHashLink, { capture: true });
   window.addEventListener(hotUpdateEventName, () => void refreshPage());
   await new Promise<void>((resolve) => {
     hydratedRoot.current = hydrateRoot(

@@ -8,8 +8,8 @@ import {
 import { refreshPage } from "./refresh.js";
 import { requestNavigation, failedNavigation } from "./request-navigation.js";
 import { runtime, renderView } from "./runtime.js";
-import { scrollToHashOrTop } from "./scroll.js";
-import { viewStore } from "./view.js";
+import { scrollToHashInPage, scrollToHashOrTop } from "./scroll.js";
+import { toPageInstanceKey, viewStore } from "./view.js";
 
 type NavigateOptions = {
   replace?: boolean;
@@ -27,7 +27,13 @@ const replaceDocument = (html: string) => {
   document.open();
   document.write(html);
   document.close();
-  window.addEventListener("popstate", () => location.reload());
+  const replacedPageKey = toPageInstanceKey(location.href);
+  history.scrollRestoration = "auto";
+  window.addEventListener("popstate", () => {
+    if (toPageInstanceKey(location.href) !== replacedPageKey) {
+      location.reload();
+    }
+  });
 };
 
 const runNavigation = async (url: string, { commitHistory, reload, scroll }: NavigationSteps): Promise<void> => {
@@ -81,9 +87,29 @@ export const navigate = async (url: string, { replace = false }: NavigateOptions
   });
 };
 
-export const handlePopState = (event: PopStateEvent) =>
-  runNavigation(location.href, {
+const restoreScroll = <T>(state: T, scrollWithoutSavedPosition: () => void) => {
+  const scrollY = readScrollY(state);
+  if (scrollY === undefined) {
+    scrollWithoutSavedPosition();
+  } else {
+    window.scrollTo(0, scrollY);
+  }
+};
+
+const cancelPendingNavigation = () => {
+  runtime.latestNavigationId++;
+};
+
+/** ブラウザは、戻る・進むのほかに、ハッシュだけの移動でもpopstateを発火する */
+export const handlePopState = async ({ state }: PopStateEvent): Promise<void> => {
+  if (viewStore.get()?.pageInstanceKey === toPageInstanceKey(location.href)) {
+    cancelPendingNavigation();
+    restoreScroll(state, () => scrollToHashInPage(location.hash));
+    return;
+  }
+  await runNavigation(location.href, {
     commitHistory: () => true,
     reload: () => location.reload(),
-    scroll: () => window.scrollTo(0, readScrollY(event.state)),
+    scroll: () => restoreScroll(state, () => scrollToHashOrTop(location.href)),
   });
+};

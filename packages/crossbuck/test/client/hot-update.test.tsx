@@ -122,6 +122,17 @@ describe("devでブラウザのコードが差し替わったあと", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
+  test("実行し直している間にURLのハッシュだけが変わっても、その結果を使う", async () => {
+    await open("/message");
+    const releases = holdResponses();
+    server.message = "v2";
+    notifyHotUpdate();
+    await vi.waitFor(() => expect(releases).toHaveLength(1));
+    location.hash = "#section";
+    releases[0]?.();
+    await vi.waitFor(() => expect(text("h1")).toBe("v2"));
+  });
+
   test("続けて差し替わったら、最後に実行し直した結果だけを使う", async () => {
     await open("/message");
     const releases = holdResponses();
@@ -131,10 +142,10 @@ describe("devでブラウザのコードが差し替わったあと", () => {
     server.message = "v3";
     notifyHotUpdate();
     await vi.waitFor(() => expect(releases).toHaveLength(2));
-    releases[1]?.();
-    await vi.waitFor(() => expect(text("h1")).toBe("v3"));
     releases[0]?.();
     await waitForPendingWork();
-    expect(text("h1")).toBe("v3");
+    expect(text("h1")).toBe("v1");
+    releases[1]?.();
+    await vi.waitFor(() => expect(text("h1")).toBe("v3"));
   });
 });

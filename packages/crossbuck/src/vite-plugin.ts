@@ -1,9 +1,10 @@
 import { readFile } from "node:fs/promises";
+import { isBuiltin } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin, ResolvedConfig, Rolldown } from "vite";
 import { createPageMatcher, readPagePatterns, type PageMatcher } from "./page-patterns.js";
-import { transformPageModule } from "./page-transform.js";
+import { builtinImportError, transformPageModule } from "./page-transform.js";
 
 const documentModuleId = "virtual:crossbuck/document";
 const resolvedDocumentModuleId = `\0${documentModuleId}`;
@@ -186,15 +187,21 @@ export const crossbuck = ({ pages, server, client, serveClient = true }: Crossbu
         }
       });
     },
-    async resolveId(id) {
-      if (id === documentModuleId) {
-        return resolvedDocumentModuleId;
-      }
-      if (id === serverEntryModuleId) {
-        return resolvedServerEntryModuleId;
-      }
-      const ownModule = ownModuleIds.get(id);
-      return ownModule ? this.resolve(ownModule, fileURLToPath(import.meta.url)) : undefined;
+    resolveId: {
+      order: "pre",
+      async handler(id, importer) {
+        if (importer && this.environment.config.consumer === "client" && isBuiltin(id)) {
+          throw builtinImportError(importer, [id]);
+        }
+        if (id === documentModuleId) {
+          return resolvedDocumentModuleId;
+        }
+        if (id === serverEntryModuleId) {
+          return resolvedServerEntryModuleId;
+        }
+        const ownModule = ownModuleIds.get(id);
+        return ownModule ? this.resolve(ownModule, fileURLToPath(import.meta.url)) : undefined;
+      },
     },
     load: (id) => {
       if (id === resolvedServerEntryModuleId) {

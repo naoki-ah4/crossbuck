@@ -69,6 +69,12 @@ export const GET: Handler<AppEnv> = ({ c }) => render(UserPage, { user: c.var.us
 
 ハンドラで例外が起きると、そのエラーをログに出し、エラー画面を500で表示します。Honoの `HTTPException` を投げたときは、エラー画面をそのステータスで表示します。`HTTPException` に `res` を渡したときは、その `Response` を返します。
 
+### ヘッダーとCookie
+
+`c.header()` や `hono/cookie` の `setCookie()` で設定したヘッダーは、`render()`、`redirect()`、`json()` の応答と、`error()` で出すエラー画面の応答に入ります。`render()` の `headers` や `json()` の `init` に同じ名前のヘッダーがあれば、そちらを使います。
+
+ハンドラが自分で作った `Response` は、そのまま返します。`c.header()` で設定したヘッダーは入りません。
+
 ## ブラウザ向けのコード
 
 ハンドラと、ハンドラからしか使われないコードは、ブラウザ向けのコードに含まれません。ブラウザ向けのコードにNodeの組み込みモジュール(`node:fs` など)のimportが残ると、エラーになります。

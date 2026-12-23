@@ -21,7 +21,7 @@ import {
   navigationHeader,
   type PageData,
 } from "./page-module.js";
-import type { ErrorResult, RenderResult } from "./render.js";
+import { isHelperResponse, type ErrorResult, type RenderResult } from "./render.js";
 import { createRoute, isRouteKey, sortRoutes, toParams, toRoutePaths } from "./routes.js";
 
 export type HandlerContext<E extends Env = BlankEnv> = {
@@ -121,6 +121,18 @@ const withHeader = (response: Response, name: string, value: string): Response =
   return copied;
 };
 
+/** `c.header()` や `setCookie()` で設定したヘッダーを入れて作り直す。`Vary` は上書きせずに足す */
+const withContextHeaders = <E extends Env>(c: Context<E>, response: Response): Response => {
+  const withoutVary = new Response(response.body, response);
+  const vary = withoutVary.headers.get("Vary");
+  withoutVary.headers.delete("Vary");
+  const merged = c.newResponse(withoutVary.body, withoutVary);
+  if (vary !== null) {
+    merged.headers.append("Vary", vary);
+  }
+  return merged;
+};
+
 const toPageData = <M>(key: string, page: M, result: RenderResult, documentProps: object): PageData => {
   if (typeof result.component !== "function") {
     throw new Error(
@@ -194,13 +206,14 @@ export const createApp = <M, P extends object = Record<never, never>>(
     result: RenderResult | Response,
   ): Promise<Response> => {
     if (result instanceof Response) {
-      return result;
+      return isHelperResponse(result) ? withContextHeaders(c, result) : result;
     }
     const document = await documentFor(c);
     const pageData = toPageData(key, page, result, document.props);
-    return c.req.raw.headers.has(navigationHeader)
+    const response = c.req.raw.headers.has(navigationHeader)
       ? renderToNavigationResponse(result, pageData)
-      : renderToResponse(result, pageData, document);
+      : await renderToResponse(result, pageData, document);
+    return withContextHeaders(c, response);
   };
 
   const builtInErrorResponse = async <E extends Env>(
@@ -209,7 +222,11 @@ export const createApp = <M, P extends object = Record<never, never>>(
     cause: Error | undefined,
   ): Promise<Response> => {
     try {
-      return await renderBuiltInErrorDocument(status, builtInErrorContent(status, cause), await documentFor(c));
+      const document = await documentFor(c);
+      return withContextHeaders(
+        c,
+        await renderBuiltInErrorDocument(status, builtInErrorContent(status, cause), document),
+      );
     } catch (documentError) {
       console.error(documentError);
       return plainErrorResponse(500, cause ?? toError(documentError));

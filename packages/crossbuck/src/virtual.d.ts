@@ -4,6 +4,8 @@ declare module "virtual:crossbuck/document" {
     modules: string[];
     preloads: string[];
     styles: string[];
+    /** ページのキーごとの、ページのモジュールが読み込むCSSのURL */
+    pageStyles: Record<string, string[]>;
   };
 }
 

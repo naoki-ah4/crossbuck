@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { createPageMatcher, readPagePatterns } from "../../src/page-patterns.js";
+import { createPageKeyResolver, createPageMatcher, readPagePatterns } from "../../src/page-patterns.js";
 import { errorMessageOf } from "../helpers/errors.js";
 
 const root = "/project";
@@ -69,5 +69,21 @@ describe("globの行き先の判定", () => {
   test("/、./、../のどれでも始まらないパターンはエラーにする", async () => {
     const message = await errorMessageOf(() => matcherFor(`export const pages = import.meta.glob("pages/*.tsx")`));
     expect(message).toContain("pages/*.tsx");
+  });
+});
+
+describe("globのキーの組み立て", () => {
+  const keyResolverFor = (code: string) => createPageKeyResolver(readPagePatterns(code, pagesFile), root, pagesFile);
+
+  test("/ で始まるパターンがあれば、rootからのパスに / を付ける", () => {
+    const toPageKey = keyResolverFor(`export const pages = import.meta.glob(["/pages/**/*.tsx", "./errors/*.tsx"])`);
+    expect(toPageKey("/project/pages/users/[id].tsx")).toBe("/pages/users/[id].tsx");
+    expect(toPageKey("/project/src/errors/error.tsx")).toBe("/src/errors/error.tsx");
+  });
+
+  test("パターンがすべて ./ か ../ で始まれば、pagesのファイルがあるディレクトリからのパスにする", () => {
+    const toPageKey = keyResolverFor(`export const pages = import.meta.glob(["./routes/*.tsx", "../errors/*.tsx"])`);
+    expect(toPageKey("/project/src/routes/index.tsx")).toBe("./routes/index.tsx");
+    expect(toPageKey("/project/errors/error.tsx")).toBe("../errors/error.tsx");
   });
 });

@@ -121,14 +121,18 @@ const findHandlerExportEdits = (program: ESTree.Program, code: string): Edit[] =
 const componentsExport = (names: ReadonlySet<string>): string =>
   names.size === 0 ? "" : `\nexport const ${componentsExportName} = { ${[...names].join(", ")} };\n`;
 
+const jsxObjectName = (object: ESTree.JSXMemberExpressionObject): string | undefined => {
+  if (object.type === "JSXMemberExpression") {
+    return jsxObjectName(object.object);
+  }
+  return object.type === "JSXIdentifier" ? object.name : undefined;
+};
+
 const jsxElementReferenceName = (name: ESTree.JSXElementName): string | undefined => {
-  if (name.type === "JSXIdentifier") {
-    return /^[a-z]/.test(name.name) ? undefined : name.name;
-  }
   if (name.type === "JSXMemberExpression") {
-    return jsxElementReferenceName(name.object);
+    return jsxObjectName(name.object);
   }
-  return undefined;
+  return name.type === "JSXIdentifier" && !/^[a-z]/.test(name.name) ? name.name : undefined;
 };
 
 const referencedName = (node: ESTree.Node, parent: ESTree.Node | null): string | undefined => {

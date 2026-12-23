@@ -208,17 +208,19 @@ const Page = ({ user }: { user: User }) => <p>{user.name}</p>;
 import { render } from "crossbuck";
 import { Markdown } from "./markdown";
 import * as UI from "./ui";
+import * as icons from "./icons";
 import { section } from "./section";
-export const GET = () => render(Page, { html: Markdown.toHtml("# hi"), label: UI.label, title: section("x") });
+export const GET = () => render(Page, { html: Markdown.toHtml("# hi"), label: UI.label, icon: icons.size, title: section("x") });
 const Page = ({ html, label }: { html: string; label: string }) => (
   <section>
     <UI.Button>{label}</UI.Button>
+    <icons.outline.Star />
     <Markdown html={html} />
   </section>
 );
 `;
     const shape = await transformTsxToShape(code, "client");
-    expect(shape.imports).toEqual({ "./markdown": ["Markdown"], "./ui": ["UI"] });
+    expect(shape.imports).toEqual({ "./markdown": ["Markdown"], "./ui": ["UI"], "./icons": ["icons"] });
   });
 
   test("export { GET } の形とクラスの宣言も扱う", () => {

@@ -50,10 +50,10 @@ describe("server/node.js", () => {
 });
 
 describe("serveClient", () => {
-  const fetchClientAsset = async (outDir: string) => {
+  const fetchClientAsset = async (outDir: string, basePath = "/") => {
     const [asset] = await readdir(path.join(outDir, "client/assets"));
     const entry = await importServerEntry(outDir);
-    return entry.default.fetch(new Request(`http://localhost/assets/${asset}`));
+    return entry.default.fetch(new Request(`http://localhost${basePath}assets/${asset}`));
   };
 
   test("falseのときは、クライアントの出力を配信しない", async () => {
@@ -67,5 +67,21 @@ describe("serveClient", () => {
     const outDir = await createTemporaryDirectory();
     await runBuild({ root, outDir });
     expect((await fetchClientAsset(outDir)).status).toBe(200);
+  });
+
+  test("Viteのbaseを付けたURLで、クライアントの出力を配信する", async () => {
+    const outDir = await createTemporaryDirectory();
+    vi.stubEnv("FIXTURE_BASE", "/blog/");
+    await runBuild({ root, outDir });
+    const response = await fetchClientAsset(outDir, "/blog/");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toContain("immutable");
+  });
+
+  test("Viteのbaseを指定したときは、baseを付けないURLでは配信しない", async () => {
+    const outDir = await createTemporaryDirectory();
+    vi.stubEnv("FIXTURE_BASE", "/blog/");
+    await runBuild({ root, outDir });
+    expect((await fetchClientAsset(outDir)).status).toBe(404);
   });
 });

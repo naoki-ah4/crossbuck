@@ -29,7 +29,7 @@ Node.js 24以上が必要です。
 
 ```sh
 npm install crossbuck hono react react-dom
-npm install -D vite typescript @types/react @types/react-dom
+npm install -D vite @vitejs/plugin-react typescript @types/react @types/react-dom
 ```
 
 `crossbuck` は `hono`、`react`、`react-dom`、`vite` をpeerDependenciesとして使います。対応するバージョンは次のとおりです。
@@ -105,25 +105,30 @@ export default createApp(pages, { root, document: Document });
 
 ```ts
 // client.ts
+import "@vitejs/plugin-react/preamble";
 import { hydrate } from "crossbuck/client";
 import { Document, pages, root } from "./pages";
 
 await hydrate(pages, { root, document: Document });
 ```
 
+最初の行は、devで `@vitejs/plugin-react` がコンポーネントを差し替えるための準備です。ほかのimportより前に書きます。ないと、devでハイドレートされません。
+
 グローバルなCSSの読み込みや、ブラウザだけで行う初期化もここに書きます。
 
 ### 6. vite.config.ts
 
-`crossbuck()` をプラグインに入れ、3つのファイルの場所をrootからの相対パスで渡します。
+`react()` と `crossbuck()` をプラグインに入れ、`crossbuck()` には3つのファイルの場所をrootからの相対パスで渡します。
 
 ```ts
 // vite.config.ts
+import react from "@vitejs/plugin-react";
 import { crossbuck } from "crossbuck/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [
+    react(),
     crossbuck({
       pages: "./pages.tsx",
       server: "./server.ts",
@@ -137,14 +142,9 @@ export default defineConfig({
 - `server`: サーバーのエントリーポイント。`crossbuck build` はここからサーバー向けの出力を作ります
 - `client`: ブラウザのエントリーポイント。HTMLはここを読み込む `<script>` を含みます
 
-`crossbuck dev` と `crossbuck build` は、このプラグインが入っていなければエラーで止まります。
+`react()` を入れると、devでコンポーネントを書き換えたときに、`useState` などの状態を残したまま差し替わります。使わないときは、`react()` と `client.ts` の最初の行の両方を外します。その場合は、書き換えるたびにページ全体を読み直します。
 
-JSXの変換に `@vitejs/plugin-react` は要りません。入れるときは、`client.ts` の最初の行で準備のモジュールを読み込みます。読み込まないと、devでハイドレートされません。
-
-```ts
-// client.ts
-import "@vitejs/plugin-react/preamble";
-```
+`crossbuck dev` と `crossbuck build` は、`crossbuck()` が入っていなければエラーで止まります。
 
 ### 7. tsconfig.json
 

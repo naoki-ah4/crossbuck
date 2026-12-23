@@ -32,6 +32,7 @@ export default createApp(pages, { root, document: Document });
 
 ```ts
 // client.ts
+import "@vitejs/plugin-react/preamble";
 import { hydrate } from "crossbuck/client";
 import { Document, pages, root } from "./pages";
 

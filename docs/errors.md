@@ -27,6 +27,7 @@ const app = createApp(pages, { root, document: Document, error: "/errors/error.t
 
 ```ts
 // client.ts
+import "@vitejs/plugin-react/preamble";
 import { hydrate } from "crossbuck/client";
 import { Document, pages, root } from "./pages";
 

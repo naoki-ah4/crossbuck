@@ -69,8 +69,11 @@ type ClientEntry = {
   styles: string[];
 };
 
-const devClientEntry = (clientEntry: string): ClientEntry => ({
-  modules: ["/@vite/client", `/${clientEntry}`],
+const reactRefreshPluginName = "vite:react-refresh";
+const reactRefreshPreambleUrl = "/@id/@vitejs/plugin-react/preamble";
+
+const devClientEntry = (clientEntry: string, usesReactRefresh: boolean): ClientEntry => ({
+  modules: ["/@vite/client", ...(usesReactRefresh ? [reactRefreshPreambleUrl] : []), `/${clientEntry}`],
   preloads: [],
   styles: [],
 });
@@ -113,6 +116,7 @@ export const crossbuck = ({ pages, server, client, serveClient = true }: Crossbu
     clientEntryFile: string;
     clientEntry: string;
     clientEntryOutput: ClientEntryOutput | undefined;
+    usesReactRefresh: boolean;
     isPage: PageMatcher;
   } = {
     root: "",
@@ -124,6 +128,7 @@ export const crossbuck = ({ pages, server, client, serveClient = true }: Crossbu
     clientEntryFile: "",
     clientEntry: "",
     clientEntryOutput: undefined,
+    usesReactRefresh: false,
     isPage: () => false,
   };
   return {
@@ -162,6 +167,7 @@ export const crossbuck = ({ pages, server, client, serveClient = true }: Crossbu
       state.serverEntryFile = path.resolve(config.root, server);
       state.clientEntryFile = path.resolve(config.root, client);
       state.clientEntry = toRootRelativePath(config.root, state.clientEntryFile);
+      state.usesReactRefresh = config.plugins.some((plugin) => plugin.name === reactRefreshPluginName);
       state.isPage = await loadPageMatcher(state.pagesFile, config.root);
     },
     configureServer: (server) => {
@@ -212,7 +218,7 @@ export const crossbuck = ({ pages, server, client, serveClient = true }: Crossbu
         return undefined;
       }
       if (state.command === "serve") {
-        return clientEntryModule(devClientEntry(state.clientEntry));
+        return clientEntryModule(devClientEntry(state.clientEntry, state.usesReactRefresh));
       }
       if (!state.clientEntryOutput) {
         throw new Error(`Build the client before the server: the output of ${state.clientEntry} was not found`);
@@ -226,6 +232,7 @@ export const crossbuck = ({ pages, server, client, serveClient = true }: Crossbu
       state.clientEntryOutput = findClientEntryOutput(bundle, state.clientEntryFile);
     },
     transform: {
+      order: "pre",
       filter: { id: /\.[jt]sx?(\?.*)?$/ },
       handler(code, id) {
         if (!state.isPage(id)) {

@@ -1,5 +1,5 @@
-import type { ComponentType, ReactNode } from "react";
-import { functionOf } from "./page-module.js";
+import { type ComponentType, type ReactNode } from "react";
+import { functionOf } from "./guards.js";
 
 export type DocumentProps = {
   /** ページとレイアウト */

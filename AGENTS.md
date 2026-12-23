@@ -49,7 +49,7 @@ pnpm のワークスペースです。
 
 - `server`: `createApp` にリクエストを送り、応答を確かめる
 - `client`: happy-dom の上で、ハイドレートと遷移を確かめる
-- `transform`: Vite プラグインの変換を確かめる
+- `vite`: Vite プラグインの部品を確かめる
 - `build`: dev サーバーと本番のビルドを確かめる
 - `browser`: 本番ビルドしたアプリを、実際のブラウザで確かめる
 

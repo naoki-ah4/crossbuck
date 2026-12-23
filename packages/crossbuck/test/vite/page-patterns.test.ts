@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { createPageKeyResolver, createPageMatcher, readPagePatterns } from "../../src/page-patterns.js";
+import { createPageKeyResolver, createPageMatcher } from "../../src/vite/page-matcher.js";
+import { readPagePatterns } from "../../src/vite/page-patterns.js";
 
 const root = "/project";
 const pagesFile = "/project/src/pages.ts";

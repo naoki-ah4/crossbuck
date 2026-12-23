@@ -1,5 +1,5 @@
 import { parseSync, type ESTree } from "vite";
-import { componentsExportName } from "../../src/page-module.js";
+import { componentsExportName } from "../../src/shared/page-exports.js";
 
 export type ModuleShape = {
   /** import元ごとの、importしたローカル名。副作用だけのimportは空の配列 */

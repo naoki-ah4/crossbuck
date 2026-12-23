@@ -3,5 +3,5 @@
   "compilerOptions": {
     "noEmit": true
   },
-  "include": ["../../../src/virtual.d.ts", "./**/*.ts", "./**/*.tsx"]
+  "include": ["../../../src/shared/virtual.d.ts", "./**/*.ts", "./**/*.tsx"]
 }

@@ -1,6 +1,7 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { findExport, functionOf } from "../../src/page-module.js";
+import { findExport } from "../../src/shared/page-exports.js";
+import { functionOf } from "../../src/shared/guards.js";
 
 type FetchHandler = (request: Request) => Response | Promise<Response>;
 

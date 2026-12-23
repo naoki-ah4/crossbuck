@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { defaultServerConditions, defineConfig } from "vite";
-import { crossbuck } from "../../../src/vite-plugin.js";
+import { crossbuck } from "../../../src/vite/index.js";
 
 const source = (file: string) => fileURLToPath(new URL(`../../../src/${file}`, import.meta.url));
 
@@ -14,7 +14,7 @@ export default defineConfig({
   ],
   resolve: {
     alias: [
-      { find: /^crossbuck\/client$/, replacement: source("client.ts") },
+      { find: /^crossbuck\/client$/, replacement: source("client/index.ts") },
       { find: /^crossbuck$/, replacement: source("index.ts") },
     ],
   },

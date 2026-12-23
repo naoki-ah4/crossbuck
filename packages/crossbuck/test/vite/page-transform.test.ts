@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { stripTypes, transformPageModule } from "../../src/page-transform.js";
+import { stripTypes } from "../../src/vite/parse.js";
+import { transformPageModule } from "../../src/vite/page-transform.js";
 import { moduleShape, type ModuleShape } from "../helpers/module-shape.js";
 
 const pageId = "/project/pages/example.js";

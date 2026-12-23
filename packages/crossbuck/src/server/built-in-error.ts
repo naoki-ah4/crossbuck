@@ -1,12 +1,4 @@
-type StatusRange<End extends number, Statuses extends number[] = []> = Statuses["length"] extends End
-  ? Statuses[number]
-  : StatusRange<End, [...Statuses, Statuses["length"]]>;
-
-/** 400から599までのステータス */
-export type ErrorStatus = Exclude<StatusRange<600>, StatusRange<400>>;
-
-export const isErrorStatus = (status: number): status is ErrorStatus =>
-  Number.isInteger(status) && status >= 400 && status <= 599;
+import type { ErrorStatus } from "./error.js";
 
 const statusTexts = new Map<number, string>([
   [400, "Bad Request"],
@@ -29,8 +21,6 @@ const escapeHtml = (text: string): string =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
 const isDevelopment = (): boolean => import.meta.env?.DEV === true;
-
-export const toError = <T>(thrown: T): Error => (thrown instanceof Error ? thrown : new Error(String(thrown)));
 
 export const builtInErrorContent = (status: ErrorStatus, cause: Error | undefined) => {
   const statusText = statusTexts.get(status);

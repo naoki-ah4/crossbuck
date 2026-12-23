@@ -2,8 +2,8 @@ import { createElement, Fragment, type ReactElement, type ReactNode } from "reac
 import { preinit, preloadModule } from "react-dom";
 import { renderToReadableStream } from "react-dom/server";
 import { clientEntry } from "virtual:crossbuck/document";
-import { documentChildren, navigationHeader, type PageData } from "./page-module.js";
 import type { RenderResult } from "./render.js";
+import { navigationHeader, documentChildren, type PageData } from "../shared/page-data.js";
 
 export type DocumentToRender = {
   /** ページデータでブラウザに渡すprops */

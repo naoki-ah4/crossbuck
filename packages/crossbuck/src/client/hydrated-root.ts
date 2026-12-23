@@ -1,4 +1,4 @@
-import type { Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 
 export const hydratedRoot: { current: Root | undefined } = { current: undefined };
 

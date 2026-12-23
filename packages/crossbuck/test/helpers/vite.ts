@@ -1,7 +1,7 @@
 import { createServer as createHttpServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { createBuilder, createServer, mergeConfig, type InlineConfig, type ViteDevServer } from "vite";
-import { crossbuck, type CrossbuckPluginOptions } from "../../src/vite-plugin.js";
+import { crossbuck, type CrossbuckPluginOptions } from "../../src/vite/plugin.js";
 
 const source = (file: string) => fileURLToPath(new URL(`../../src/${file}`, import.meta.url));
 
@@ -28,7 +28,7 @@ export const fixtureConfig = (name: string, { vite = {}, ...entries }: FixtureOp
       ],
       resolve: {
         alias: [
-          { find: /^crossbuck\/client$/, replacement: source("client.ts") },
+          { find: /^crossbuck\/client$/, replacement: source("client/index.ts") },
           { find: /^crossbuck$/, replacement: source("index.ts") },
         ],
       },

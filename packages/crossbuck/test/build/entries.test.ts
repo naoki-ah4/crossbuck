@@ -1,14 +1,10 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
-import { runBuild } from "../../src/build.js";
-import { createDevServer, type DevServer } from "../../src/dev.js";
 import { moduleScriptSources, parseHtml } from "../helpers/html.js";
 import { importServerEntry, type ServerEntry } from "../helpers/server-entry.js";
-
-const root = fileURLToPath(new URL("../fixtures/custom-entries", import.meta.url));
+import { build, fixtureConfig, startDevServer, type DevServer } from "../helpers/vite.js";
 
 const state: { devServer: DevServer | undefined; outDir: string; builtEntry: ServerEntry | undefined } = {
   devServer: undefined,
@@ -17,10 +13,10 @@ const state: { devServer: DevServer | undefined; outDir: string; builtEntry: Ser
 };
 
 beforeAll(async () => {
-  state.devServer = await createDevServer({ root });
+  state.devServer = await startDevServer(fixtureConfig("minimal"));
   state.outDir = await mkdtemp(path.join(tmpdir(), "crossbuck-entries-"));
   vi.stubEnv("NODE_ENV", "production");
-  await runBuild({ root, outDir: state.outDir });
+  await build(fixtureConfig("minimal"), state.outDir);
   state.builtEntry = await importServerEntry(state.outDir);
   vi.unstubAllEnvs();
 });
@@ -30,16 +26,16 @@ afterAll(async () => {
   await rm(state.outDir, { recursive: true, force: true });
 });
 
-const homeDocument = async (fetch: ((request: Request) => Response | Promise<Response>) | undefined) => {
-  if (!fetch) {
+const homeDocument = async (response: Response | Promise<Response> | undefined) => {
+  if (!response) {
     throw new Error("server is not ready");
   }
-  return parseHtml(await (await fetch(new Request("http://localhost/"))).text());
+  return parseHtml(await (await response).text());
 };
 
 describe("crossbuck()のserverとclient", () => {
   test("devでは、serverに渡したファイルで描画し、clientに渡したファイルを読み込ませる", async () => {
-    const document = await homeDocument(state.devServer?.fetch);
+    const document = await homeDocument(state.devServer?.request("/"));
     expect(document.querySelector("h1")?.textContent).toBe("home");
     expect(moduleScriptSources(document)).toEqual([
       "/@vite/client",
@@ -49,7 +45,7 @@ describe("crossbuck()のserverとclient", () => {
   });
 
   test("buildでは、serverに渡したファイルをdist/server/index.jsにし、clientに渡したファイルの出力を読み込ませる", async () => {
-    const document = await homeDocument(state.builtEntry?.default.fetch);
+    const document = await homeDocument(state.builtEntry?.default.fetch(new Request("http://localhost/")));
     expect(document.querySelector("h1")?.textContent).toBe("home");
     const sources = moduleScriptSources(document);
     expect(sources).toHaveLength(1);

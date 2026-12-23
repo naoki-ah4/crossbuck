@@ -1,13 +1,10 @@
-import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { createDevServer, type DevServer } from "../../src/dev.js";
-
-const root = fileURLToPath(new URL("../fixtures/react-refresh", import.meta.url));
+import { fixtureConfig, startDevServer, type DevServer } from "../helpers/vite.js";
 
 const server: { current: DevServer | undefined } = { current: undefined };
 
 beforeAll(async () => {
-  server.current = await createDevServer({ root });
+  server.current = await startDevServer(fixtureConfig("minimal", { vite: { oxc: { jsx: { refresh: true } } } }));
 });
 
 afterAll(async () => {

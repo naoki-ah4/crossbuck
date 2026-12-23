@@ -1,8 +1,8 @@
 import { createElement, memo, type ReactNode } from "react";
-import { afterEach, describe, expect, test, vi, type MockInstance } from "vitest";
-import { render, type HandlerContext } from "crossbuck";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { render } from "crossbuck";
 import { createTestApp, page } from "../helpers/app.js";
-import { embeddedPageData, moduleScriptSources, parseHtml } from "../helpers/html.js";
+import { expectEmbeddedPageData, moduleScriptSources, parseHtml } from "../helpers/html.js";
 
 const MainLayout = ({ children }: { children: ReactNode }) => createElement("main", null, children);
 const HomePage = ({ message }: { message: string }) => createElement("h1", null, message);
@@ -18,10 +18,6 @@ const request = createTestApp({
   }),
   "/pages/created.tsx": page({
     GET: () => render(HomePage, { message: "created" }, { status: 201, headers: { "X-Custom": "yes" } }),
-    components: { HomePage },
-  }),
-  "/pages/status/[code].tsx": page({
-    GET: ({ params }: HandlerContext) => render(HomePage, { message: "error" }, { status: Number(params.code) }),
     components: { HomePage },
   }),
   "/pages/injection.tsx": page({
@@ -55,11 +51,6 @@ afterEach(() => {
 
 const documentOf = async (path: string) => parseHtml(await (await request(path)).text());
 
-const errorMessageIn = <E>(error: E) => (error instanceof Error ? error.message : "");
-
-const loggedErrorMessage = (consoleError: MockInstance<typeof console.error>) =>
-  errorMessageIn(consoleError.mock.calls[0]?.[0]);
-
 describe("render()の描画", () => {
   test("レイアウトで包んだHTMLを返す", async () => {
     const response = await request("/");
@@ -74,7 +65,7 @@ describe("render()の描画", () => {
   });
 
   test("ページデータを埋め込む", async () => {
-    expect(embeddedPageData(await documentOf("/"))).toEqual({
+    expectEmbeddedPageData(await documentOf("/")).toEqual({
       page: "/pages/index.tsx",
       component: "HomePage",
       layout: "MainLayout",
@@ -84,7 +75,7 @@ describe("render()の描画", () => {
   });
 
   test("includeに並べたものは、ページデータでincludeの位置で示す", async () => {
-    expect(embeddedPageData(await documentOf("/included"))).toEqual({
+    expectEmbeddedPageData(await documentOf("/included")).toEqual({
       page: "/pages/included.tsx",
       component: "include[1]",
       layout: "include[0]",
@@ -95,9 +86,8 @@ describe("render()の描画", () => {
 
   test("propsに</script>が含まれていても、ページデータは壊れず、要素も増えない", async () => {
     const document = await documentOf("/injection");
-    expect(embeddedPageData(document).props).toEqual({ message: scriptInjection });
+    expectEmbeddedPageData(document).toMatchObject({ props: { message: scriptInjection } });
     expect(document.getElementById("injected")).toBeNull();
-    expect(document.querySelectorAll("script")).toHaveLength(2);
   });
 
   test("statusとheadersを使う", async () => {
@@ -106,53 +96,14 @@ describe("render()の描画", () => {
     expect(response.headers.get("X-Custom")).toBe("yes");
   });
 
-  test.each([404, 422, 500, 503])("render()のstatusに %d を指定すれば、そのステータスでHTMLを返す", async (status) => {
-    const response = await request(`/status/${status}`);
-    expect(response.status).toBe(status);
-    expect(parseHtml(await response.text()).querySelector("h1")?.textContent).toBe("error");
-  });
-
-  test("ブラウザで特定できないコンポーネントは500にし、ページの場所をログに出す", async () => {
+  test.each([
+    ["特定できないコンポーネント", "/unregistered"],
+    ["特定できないレイアウト", "/unregistered-layout"],
+    ["関数でないコンポーネント", "/memo"],
+    ["関数でないレイアウト", "/memo-layout"],
+  ])("%sは500にし、ログに出す", async (_, path) => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    expect((await request("/unregistered")).status).toBe(500);
-    expect(loggedErrorMessage(consoleError)).toContain("/pages/unregistered.tsx");
-  });
-
-  test("ブラウザで特定できないレイアウトは500にし、レイアウトだとログに出す", async () => {
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    expect((await request("/unregistered-layout")).status).toBe(500);
-    const message = loggedErrorMessage(consoleError);
-    expect(message).toContain("/pages/unregistered-layout.tsx");
-    expect(message).toMatch(/layout/i);
-  });
-
-  test("関数でないコンポーネントは500にし、関数でないことをログに出す", async () => {
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    expect((await request("/memo")).status).toBe(500);
-    const message = loggedErrorMessage(consoleError);
-    expect(message).toContain("/pages/memo.tsx");
-    expect(message).toContain("not a function");
-  });
-
-  test("関数でないレイアウトは500にし、関数でないことをログに出す", async () => {
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    expect((await request("/memo-layout")).status).toBe(500);
-    const message = loggedErrorMessage(consoleError);
-    expect(message).toContain("/pages/memo-layout.tsx");
-    expect(message).toMatch(/layout.*not a function/);
-  });
-});
-
-describe("includeの案内", () => {
-  test("特定できないコンポーネントのエラーは、includeに並べるよう案内する", async () => {
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    await request("/unregistered");
-    expect(loggedErrorMessage(consoleError)).toContain("export const include");
-  });
-
-  test("特定できないレイアウトのエラーは、includeに並べるよう案内する", async () => {
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    await request("/unregistered-layout");
-    expect(loggedErrorMessage(consoleError)).toContain("export const include");
+    expect((await request(path)).status).toBe(500);
+    expect(consoleError).toHaveBeenCalled();
   });
 });

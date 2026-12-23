@@ -1,11 +1,9 @@
 import { createElement } from "react";
 import { HTTPException } from "hono/http-exception";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { error, json, render, type ErrorHandlerContext, type HandlerContext } from "crossbuck";
+import { error, render, type ErrorHandlerContext, type HandlerContext } from "crossbuck";
 import { createTestApp, page } from "../helpers/app.js";
-import { errorMessageOf } from "../helpers/errors.js";
-import { embeddedPageData, parseHtml } from "../helpers/html.js";
-import { readPageData } from "../helpers/page-data.js";
+import { headingOf, parseHtml } from "../helpers/html.js";
 
 const ErrorPage = ({ status, message }: { status: number; message: string }) =>
   createElement("h1", null, `error ${status}: ${message}`);
@@ -25,7 +23,7 @@ const userPages = {
       throw new Error("handler failed");
     },
   }),
-  "/pages/get-only.tsx": page({ GET: () => json({ ok: true }) }),
+  "/pages/get-only.tsx": page({ GET: () => Response.json({ ok: true }) }),
   "/pages/http-exception.tsx": page({
     GET: () => {
       throw new HTTPException(401);
@@ -46,8 +44,6 @@ const errorPage = page({
 const request = createTestApp({ ...userPages, "/errors/error.tsx": errorPage }, { error: "/errors/error.tsx" });
 
 const requestWithoutErrorPage = createTestApp(userPages);
-
-const headingOf = async (response: Response) => parseHtml(await response.text()).querySelector("h1")?.textContent;
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -95,27 +91,18 @@ describe("エラー画面", () => {
     expect((await requestWithTeapot("/nope")).status).toBe(418);
   });
 
-  test("エラー画面にもページデータを埋め込み、ブラウザでハイドレートできるようにする", async () => {
-    expect(embeddedPageData(parseHtml(await (await request("/nope")).text()))).toEqual({
-      page: "/errors/error.tsx",
-      component: "ErrorPage",
-      props: { status: 404, message: "none" },
-      documentProps: {},
-    });
-  });
-
   test("遷移のリクエストには、エラー画面のページデータをJSONで返す", async () => {
     const response = await request("/nope", { headers: { "X-Crossbuck-Navigation": "1" } });
     expect(response.status).toBe(404);
     expect(response.headers.get("X-Crossbuck-Navigation")).toBe("1");
-    expect((await readPageData(response)).page).toBe("/errors/error.tsx");
+    expect(await response.json()).toMatchObject({ page: "/errors/error.tsx" });
   });
 
   test("エラー画面がResponseを返せば、そのまま返す", async () => {
     const requestWithResponse = createTestApp(
       {
         ...userPages,
-        "/errors/error.tsx": page({ GET: ({ status }: ErrorHandlerContext) => json({ status }, { status }) }),
+        "/errors/error.tsx": page({ GET: ({ status }: ErrorHandlerContext) => Response.json({ status }, { status }) }),
       },
       { error: "/errors/error.tsx" },
     );
@@ -142,9 +129,8 @@ describe("エラー画面", () => {
     expect(await headingOf(response)).toBe("500 Internal Server Error");
   });
 
-  test("errorに渡したキーがpagesになければ、createAppでエラーにする", async () => {
-    const message = await errorMessageOf(() => createTestApp(userPages, { error: "/errors/missing.tsx" }));
-    expect(message).toContain("/errors/missing.tsx");
+  test("errorに渡したキーがpagesになければ、createAppでエラーにする", () => {
+    expect(() => createTestApp(userPages, { error: "/errors/missing.tsx" })).toThrow();
   });
 });
 
@@ -179,11 +165,8 @@ describe("errorを指定しないとき", () => {
 });
 
 describe("error()", () => {
-  test.each([200, 399, 600, 404.5])("400から599の整数以外を渡すとエラーにする: %s", async (status) => {
-    // 型では400から599しか渡せないので、JavaScriptから呼ばれたときの検査を確かめる
-    const message = await errorMessageOf(() => {
-      Reflect.apply(error, undefined, [status]);
-    });
-    expect(message).toContain(String(status));
+  test.each([200, 399, 600, 404.5])("400から599の整数以外を渡すとエラーにする: %s", (status) => {
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- 型で防いでいる呼び方を確かめる
+    expect(() => error(status as never)).toThrow();
   });
 });

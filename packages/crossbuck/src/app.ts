@@ -102,8 +102,7 @@ const isErrorResult = (result: HandlerResult): result is ErrorResult =>
 
 const isHandlerResult = <V>(value: V): value is V & HandlerResult =>
   value instanceof Response ||
-  (typeof value === "object" &&
-    value !== null &&
+  (isObject(value) &&
     "kind" in value &&
     (value.kind === "render" || (value.kind === "error" && "status" in value && typeof value.status === "number")));
 

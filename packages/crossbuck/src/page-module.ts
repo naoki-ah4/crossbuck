@@ -6,8 +6,10 @@ export type HttpMethod = (typeof httpMethods)[number];
 
 export const allMethodsHandlerName = "ALL";
 
-export const isHandlerExportName = (name: string): boolean =>
-  name === allMethodsHandlerName || httpMethods.some((httpMethod) => httpMethod === name);
+export const isHttpMethod = (method: string): method is HttpMethod =>
+  httpMethods.some((httpMethod) => httpMethod === method);
+
+export const isHandlerExportName = (name: string): boolean => name === allMethodsHandlerName || isHttpMethod(name);
 
 export const componentsExportName = "__crossbuckComponents";
 
@@ -19,6 +21,15 @@ export const hotUpdateEventName = "crossbuck:hot-update";
 export const pageDataElementId = "__crossbuck";
 
 export const navigationHeader = "X-Crossbuck-Navigation";
+
+/** ブラウザの入口が読み込むファイルのURL */
+export type ClientEntry = {
+  modules: string[];
+  preloads: string[];
+  styles: string[];
+  /** ページのキーごとの、ページのモジュールが読み込むCSSのURL */
+  pageStyles: Record<string, string[]>;
+};
 
 /** Documentの `children`。`useId` がずれないよう、サーバーとブラウザで同じ形にする */
 export const documentChildren = (assets: ReactNode, serializedPageData: string, content: ReactNode) =>
@@ -46,7 +57,7 @@ export type PageData = {
 export const isObject = <T>(value: T): value is T & object => typeof value === "object" && value !== null;
 
 export const parsePageData = <T>(data: T): PageData | undefined => {
-  if (typeof data !== "object" || data === null) {
+  if (!isObject(data)) {
     return undefined;
   }
   if (!("page" in data) || !("component" in data) || !("props" in data) || !("documentProps" in data)) {
@@ -59,9 +70,6 @@ export const parsePageData = <T>(data: T): PageData | undefined => {
   const layout = "layout" in data && typeof data.layout === "string" ? data.layout : undefined;
   return { page, component, layout, props, documentProps };
 };
-
-export const isHttpMethod = (method: string): method is HttpMethod =>
-  httpMethods.some((httpMethod) => httpMethod === method);
 
 type Callable = ((...args: never[]) => void) | (abstract new (...args: never[]) => object);
 
@@ -77,16 +85,14 @@ const toComponent = functionOf<ComponentType<object>>();
 
 const toComponentMap = <V>(value: V) =>
   new Map(
-    Object.entries(typeof value === "object" && value !== null ? value : {}).map(
-      ([name, exported]) => [name, toComponent(exported)] as const,
-    ),
+    Object.entries(isObject(value) ? value : {}).map(([name, exported]) => [name, toComponent(exported)] as const),
   );
 
 const toComponentList = <V>(value: V) => (Array.isArray(value) ? value.map(toComponent) : []);
 
 /** ページのモジュールのexportを取り出し、parseで期待する形に変える */
 export const findExport = <M, T>(page: M, name: string, parse: <V>(exported: V) => T): T =>
-  parse(typeof page === "object" && page !== null && Object.hasOwn(page, name) ? Reflect.get(page, name) : undefined);
+  parse(isObject(page) && Object.hasOwn(page, name) ? Reflect.get(page, name) : undefined);
 
 const findComponents = <M>(page: M) => findExport(page, componentsExportName, toComponentMap);
 

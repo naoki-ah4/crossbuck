@@ -18,16 +18,9 @@ Crossbuckの使い方と、細かい挙動をまとめたドキュメントで�
 
 ## アプリを作る
 
-1. [フォーム](./forms.md)
-2. [静的ファイルと環境変数](./static-files-and-env.md)
-3. [Honoと組み合わせる](./hono.md)
+1. [Honoと組み合わせる](./hono.md)
 
 ## デプロイ
 
 1. [ビルドと実行](./deployment.md)
 2. [Cloudflare Workers](./cf-workers.md)
-
-## リファレンス
-
-1. [コマンド](./cli.md)
-2. [型の一覧](./types.md)

@@ -1,8 +1,6 @@
 import { isBuiltin } from "node:module";
-import type * as ESTree from "@oxc-project/types";
-import { parseSync, Visitor } from "oxc-parser";
 import { isReferenceIdentifier, ScopeTracker, walk } from "oxc-walker";
-import { transformWithOxc } from "vite";
+import { parseSync, transformWithOxc, Visitor, type ESTree } from "vite";
 import { componentsExportName, isHandlerExportName } from "./page-module.js";
 
 type Edit = {
@@ -15,7 +13,7 @@ type Edit = {
 export const stripTypes = (id: string, code: string): ReturnType<typeof transformWithOxc> =>
   transformWithOxc(code, id, { jsx: "preserve", typescript: { onlyRemoveTypeImports: false } });
 
-const parseProgram = (id: string, code: string): ESTree.Program => {
+export const parseProgram = (id: string, code: string): ESTree.Program => {
   const lang = id.endsWith(".tsx") ? "tsx" : id.endsWith(".ts") ? "ts" : "jsx";
   const { program, errors } = parseSync(id, code, { lang });
   const [firstError] = errors;

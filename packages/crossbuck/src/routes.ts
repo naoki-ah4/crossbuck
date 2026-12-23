@@ -18,7 +18,7 @@ const toRootPrefix = (root: string): string => (root.endsWith("/") ? root : `${r
 /** rootの下にあるキーか */
 export const isRouteKey = (key: string, root: string): boolean => key.startsWith(toRootPrefix(root));
 
-export const pageKeyToPathname = (key: string, root: string): string => {
+const pageKeyToPathname = (key: string, root: string): string => {
   const path = key
     .slice(toRootPrefix(root).length - 1)
     .replace(/\.[jt]sx?$/, "")

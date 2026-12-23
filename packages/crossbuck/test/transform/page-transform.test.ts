@@ -108,9 +108,9 @@ const Page = ({ user }) => useState(user);
     "%s のハンドラと、そこからしか使われないimportを取り除く",
     (method) => {
       const code = `
-import { json } from "crossbuck";
+import { redirect } from "crossbuck";
 import { save } from "./server-only";
-export const ${method} = async () => json(await save());
+export const ${method} = async () => redirect(await save());
 export const shared = 1;
 `;
       expect(toClient(code)).toEqual({
@@ -292,8 +292,8 @@ const Layout = () => <main />;
 
   test("ハンドラだけのページは何もimport・export・宣言しない", () => {
     const code = `
-import { json } from "crossbuck";
-export const QUERY = async ({ request }) => json(await request.text());
+import { redirect } from "crossbuck";
+export const QUERY = async ({ request }) => redirect(await request.text());
 `;
     expect(toClient(code)).toEqual({
       imports: {},

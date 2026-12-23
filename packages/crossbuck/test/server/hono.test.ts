@@ -1,17 +1,10 @@
 import { Hono } from "hono";
 import { createElement } from "react";
 import { describe, expect, test } from "vitest";
-import {
-  createApp,
-  crossbuckNotFoundHandler,
-  json,
-  render,
-  type ErrorHandlerContext,
-  type HandlerContext,
-} from "crossbuck";
+import { createApp, crossbuckNotFoundHandler, render, type ErrorHandlerContext, type HandlerContext } from "crossbuck";
 import { page } from "../helpers/app.js";
 import { TestDocument } from "../helpers/document.js";
-import { parseHtml } from "../helpers/html.js";
+import { headingOf } from "../helpers/html.js";
 
 type AppEnv = { Variables: { user: string } };
 
@@ -20,9 +13,9 @@ const ErrorPage = ({ status }: { status: number }) => createElement("h1", null, 
 const createBlogApp = () =>
   createApp(
     {
-      "/pages/index.tsx": page({ GET: () => json({ name: "index" }) }),
+      "/pages/index.tsx": page({ GET: () => Response.json({ name: "index" }) }),
       "/pages/posts/[id].tsx": page<AppEnv>({
-        GET: ({ params, c }: HandlerContext<AppEnv>) => json({ id: params.id, user: c.var.user }),
+        GET: ({ params, c }: HandlerContext<AppEnv>) => c.json({ id: params.id, user: c.var.user }),
       }),
       "/errors/error.tsx": page({
         GET: ({ status }: ErrorHandlerContext) => render(ErrorPage, { status }),
@@ -48,8 +41,6 @@ const createParentApp = () => {
 };
 
 const request = (path: string) => createParentApp().request(path);
-
-const headingOf = async (response: Response) => parseHtml(await response.text()).querySelector("h1")?.textContent;
 
 describe("Honoのappに載せる", () => {
   test("載せたパスの下でページが受け、ハンドラはHonoのContextを受け取る", async () => {

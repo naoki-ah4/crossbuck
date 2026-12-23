@@ -22,10 +22,10 @@
 
 ```ts
 // pages/users/[id].tsx
-import { json, type Handler } from "crossbuck";
+import type { Handler } from "crossbuck";
 
-export const GET: Handler = ({ params }) => {
-  return json({ id: params.id }); // /users/42 なら "42"
+export const GET: Handler = ({ params, c }) => {
+  return c.json({ id: params.id }); // /users/42 なら "42"
 };
 ```
 
@@ -35,10 +35,10 @@ export const GET: Handler = ({ params }) => {
 
 ```ts
 // pages/docs/[...slug].tsx
-import { json, type Handler } from "crossbuck";
+import type { Handler } from "crossbuck";
 
-export const GET: Handler = ({ params }) => {
-  return json({ slug: params.slug }); // /docs/guide/routing なら "guide/routing"
+export const GET: Handler = ({ params, c }) => {
+  return c.json({ slug: params.slug }); // /docs/guide/routing なら "guide/routing"
 };
 ```
 

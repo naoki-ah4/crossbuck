@@ -19,6 +19,7 @@ import {
   documentChildren,
   findComponent,
   hotUpdateEventName,
+  isObject,
   navigationHeader,
   pageDataElementId,
   parsePageData,
@@ -292,9 +293,7 @@ const scrollToHashOrTop = (finalUrl: string) => {
 const createHistoryEntryKey = (): string => `${Date.now()}-${Math.random()}`;
 
 const readHistoryEntryKey = <T>(state: T): string | undefined =>
-  typeof state === "object" && state !== null && "entryKey" in state && typeof state.entryKey === "string"
-    ? state.entryKey
-    : undefined;
+  isObject(state) && "entryKey" in state && typeof state.entryKey === "string" ? state.entryKey : undefined;
 
 const rememberScrollPosition = () => {
   const state: HistoryState = { scrollY: window.scrollY };
@@ -323,9 +322,7 @@ export const navigate = async (url: string, { replace = false }: NavigateOptions
 };
 
 const readScrollY = <T>(state: T): number =>
-  typeof state === "object" && state !== null && "scrollY" in state && typeof state.scrollY === "number"
-    ? state.scrollY
-    : 0;
+  isObject(state) && "scrollY" in state && typeof state.scrollY === "number" ? state.scrollY : 0;
 
 const handlePopState = (event: PopStateEvent) =>
   runNavigation(location.href, {
@@ -392,7 +389,7 @@ const decodePathname = (pathname: string): string => {
   }
 };
 
-const createPageMatcher = (keys: readonly string[], root: string, basePath: string) => {
+const createRouteMatcher = (keys: readonly string[], root: string, basePath: string) => {
   const router = new TrieRouter<string>();
   const routes = sortRoutes(keys.filter((key) => isRouteKey(key, root)).map((key) => createRoute(key, root, key)));
   for (const route of routes) {
@@ -411,7 +408,7 @@ export const hydrate = async <M, P extends object = Record<never, never>>(
   const documentComponent = requireDocument(documentOption, "hydrate");
   const pageLoaders = new Map(Object.entries(pages));
   runtime.loadView = (pageData, url) => loadViewFrom(pageLoaders, pageData, url);
-  runtime.hasPage = createPageMatcher([...pageLoaders.keys()], root, basePath);
+  runtime.hasPage = createRouteMatcher([...pageLoaders.keys()], root, basePath);
   const initialPageData = readInitialPageData();
   viewStore.set(await runtime.loadView(initialPageData.pageData, location.href));
   history.scrollRestoration = "manual";

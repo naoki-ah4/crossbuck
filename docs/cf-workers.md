@@ -1,6 +1,6 @@
 # Cloudflare Workers
 
-`crossbuck build` が出力する `server/index.js` は Hono のサーバーなので、Workers のエントリーポイントになります。`client/` のファイルは Workers Static Assets で配信するので、`crossbuck()` の `serveClient` を `false` にします。
+`vite build` が出力する `server/index.js` は Hono のサーバーなので、Workers のエントリーポイントになります。`client/` のファイルは Workers Static Assets で配信します。
 
 Workers Static Assets の配信ディレクトリは `dist/client` です。`dist/client/assets` のファイルは `/assets/...` のパスで配信されます。
 
@@ -30,14 +30,14 @@ import { defineConfig } from "vite";
 
 export default defineConfig(({ command }) => ({
   plugins: [
-    crossbuck({ pages: "./pages.tsx", server: "./server.ts", client: "./client.ts", serveClient: false }),
+    crossbuck({ pages: "./pages.tsx", server: "./server.ts", client: "./client.ts" }),
     command === "build" && cloudflare({ viteEnvironment: { name: "ssr" } }),
   ],
 }));
 ```
 
-- `viteEnvironment` に `ssr` を指定して、`crossbuck build` がビルドするサーバー向けの環境を Worker にします
-- `cloudflare()` はビルドのときだけ使います。`crossbuck dev` は Node で動きます
+- `viteEnvironment` に `ssr` を指定して、サーバー向けの環境を Worker にします
+- `cloudflare()` はビルドのときだけ使います。開発サーバーは Node で動きます
 
 `wrangler.jsonc` の `main` には、`crossbuck()` の `server` と同じファイルを書きます。
 
@@ -74,7 +74,7 @@ export const GET: Handler<AppEnv> = ({ c }) => render(HomePage, { message: c.env
 const HomePage = ({ message }: { message: string }) => <h1>{message}</h1>;
 ```
 
-`crossbuck dev` はNodeで動くので、`c.env` にバインディングは入りません。バインディングを使うページは、ビルドしてから `npx wrangler dev` で確かめます。
+開発サーバーはNodeで動くので、`c.env` にバインディングは入りません。バインディングを使うページは、ビルドしてから `npx wrangler dev` で確かめます。
 
 ## wrangler に server/index.js を渡す
 
@@ -86,12 +86,12 @@ import { crossbuck } from "crossbuck/vite";
 import { defaultServerConditions, defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [crossbuck({ pages: "./pages.tsx", server: "./server.ts", client: "./client.ts", serveClient: false })],
+  plugins: [crossbuck({ pages: "./pages.tsx", server: "./server.ts", client: "./client.ts" })],
   environments: { ssr: { resolve: { conditions: ["workerd", ...defaultServerConditions] } } },
 });
 ```
 
-サーバー向けのビルドの `resolve.conditions` に `workerd` を足します。足さないと、`react-dom/server` が Node 向けのビルドに解決され、`node:module` の `createRequire` を使うので、workerd で起動できません。`@cloudflare/vite-plugin` を使うときは、プラグインが同じ設定をします。
+サーバー向けのビルドの `resolve.conditions` に `workerd` を足します。
 
 ```jsonc
 // wrangler.jsonc

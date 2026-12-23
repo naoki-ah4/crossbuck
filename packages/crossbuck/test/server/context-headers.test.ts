@@ -1,15 +1,7 @@
 import { createElement } from "react";
 import { setCookie } from "hono/cookie";
 import { describe, expect, test } from "vitest";
-import {
-  error,
-  json,
-  redirect,
-  render,
-  type ErrorHandlerContext,
-  type HandlerContext,
-  type HandlerResult,
-} from "crossbuck";
+import { error, redirect, render, type ErrorHandlerContext, type HandlerContext, type HandlerResult } from "crossbuck";
 import { createTestApp, page } from "../helpers/app.js";
 
 const CookiePage = () => createElement("h1", null, "cookie");
@@ -31,12 +23,8 @@ const pages = {
     components: { CookiePage },
   }),
   "/pages/redirect.tsx": page({ POST: withCookie(() => redirect("/")) }),
-  "/pages/json.tsx": page({ GET: withCookie(() => json({ ok: true }, { status: 201 })) }),
   "/pages/error.tsx": page({ GET: withCookie(() => error(403)) }),
   "/pages/raw.tsx": page({ GET: withCookie(() => new Response("raw")) }),
-  "/pages/json-with-init.tsx": page({
-    GET: withCookie(() => json({ ok: true }, { headers: { "X-T": "from-json", "Set-Cookie": "b=2" } })),
-  }),
   "/pages/throw.tsx": page({
     GET: withCookie(() => {
       throw new Error("failed");
@@ -91,13 +79,6 @@ describe("c.header() と setCookie() で設定したヘッダー", () => {
     expectContextHeaders(response);
   });
 
-  test("json() の応答に入る", async () => {
-    const response = await request("/json");
-    expect(response.status).toBe(201);
-    expect(await response.json()).toEqual({ ok: true });
-    expectContextHeaders(response);
-  });
-
   test("error() で出すエラー画面の応答に入る", async () => {
     const response = await request("/error");
     expect(response.status).toBe(403);
@@ -108,12 +89,6 @@ describe("c.header() と setCookie() で設定したヘッダー", () => {
     const response = await requestWithoutErrorPage("/error");
     expect(response.status).toBe(403);
     expectContextHeaders(response);
-  });
-
-  test("json() の init に同じ名前があれば、そちらを使う。Set-Cookie は両方入る", async () => {
-    const response = await request("/json-with-init");
-    expect(response.headers.get("X-T")).toBe("from-json");
-    expect(response.headers.getSetCookie()).toEqual(["a=1; Path=/", "b=2"]);
   });
 
   test("ハンドラで例外が起きたときのエラー画面の応答に入る", async () => {

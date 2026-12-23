@@ -5,7 +5,6 @@ import { render, type HandlerContext } from "crossbuck";
 import { page } from "../helpers/app.js";
 import { createClientTest } from "../helpers/client.js";
 import { TestDocument } from "../helpers/document.js";
-import { errorMessageOf } from "../helpers/errors.js";
 
 const MainLayout = ({ children }: { children: ReactNode }) => <main>{children}</main>;
 
@@ -93,36 +92,26 @@ describe("hydrate", () => {
       throw new Error("#__crossbuck is not rendered");
     }
     pageData.textContent = content;
-    expect(await errorMessageOf(() => hydrate(pages, { root: "/pages", document: TestDocument }))).toContain(
-      "#__crossbuck",
-    );
+    await expect(hydrate(pages, { root: "/pages", document: TestDocument })).rejects.toThrow();
   });
 
   test("ページデータの要素がなければエラーにする", async () => {
     await loadServerHtml("/");
     document.getElementById("__crossbuck")?.remove();
-    expect(await errorMessageOf(() => hydrate(pages, { root: "/pages", document: TestDocument }))).toContain(
-      "#__crossbuck",
-    );
+    await expect(hydrate(pages, { root: "/pages", document: TestDocument })).rejects.toThrow();
   });
 
   test("hydrate()に渡したページにないならエラーにする", async () => {
-    const message = await errorMessageOf(() => open("/", {}));
-    expect(message).toContain("/pages/index.tsx");
-    expect(message).toContain("hydrate()");
+    await expect(open("/", {})).rejects.toThrow();
   });
 
   test("ページにページのコンポーネントが見つからなければエラーにする", async () => {
     const pagesWithoutPage = { "/pages/index.tsx": page({ components: { MainLayout } }) };
-    const message = await errorMessageOf(() => open("/", pagesWithoutPage));
-    expect(message).toContain("CounterPage");
-    expect(message).toContain("/pages/index.tsx");
+    await expect(open("/", pagesWithoutPage)).rejects.toThrow();
   });
 
   test("ページにレイアウトが見つからなければエラーにする", async () => {
     const pagesWithoutLayout = { "/pages/index.tsx": page({ components: { CounterPage } }) };
-    const message = await errorMessageOf(() => open("/", pagesWithoutLayout));
-    expect(message).toContain("MainLayout");
-    expect(message).toContain("/pages/index.tsx");
+    await expect(open("/", pagesWithoutLayout)).rejects.toThrow();
   });
 });

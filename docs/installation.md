@@ -17,8 +17,6 @@ npm create crossbuck@latest my-app -- --template playground
 npm create crossbuck@latest my-app -- --template ./path/to/template
 ```
 
-`--template` の前の `--` は、npmが引数を `create-crossbuck` に渡すために要ります。pnpm、Yarn、Bunでは付けません。pnpmとBunで付けると `--template` が無視され、`basic-node` になります。
-
 作られた `package.json` の `name` はディレクトリ名になり、`crossbuck` の依存は `create-crossbuck` と同じバージョンの `^` 指定になります。
 
 ## 手動で用意する
@@ -32,14 +30,6 @@ npm install crossbuck hono react react-dom
 npm install -D vite typescript @types/react @types/react-dom
 ```
 
-`crossbuck` は `hono`、`react`、`react-dom`、`vite` をpeerDependenciesとして使います。対応するバージョンは次のとおりです。
-
-| パッケージ           | バージョン |
-| -------------------- | ---------- |
-| `hono`               | 5          |
-| `react`、`react-dom` | 19         |
-| `vite`               | 8          |
-
 ### 2. package.json
 
 `"type": "module"` を指定し、スクリプトを足します。
@@ -48,14 +38,13 @@ npm install -D vite typescript @types/react @types/react-dom
 {
   "type": "module",
   "scripts": {
-    "dev": "crossbuck dev",
-    "build": "crossbuck build",
-    "start": "node dist/server/node.js"
+    "dev": "vite",
+    "build": "vite build"
   }
 }
 ```
 
-`crossbuck build` が出力するサーバーのファイルはESモジュールなので、`"type": "module"` が必要です。
+`vite build` が出力するサーバーのファイルはESモジュールなので、`"type": "module"` が必要です。
 
 ### 3. ページの一覧とDocumentを書く
 
@@ -134,10 +123,8 @@ export default defineConfig({
 ```
 
 - `pages`: ページの一覧のファイル。`crossbuck()` はこのファイルの `import.meta.glob` のパターンに一致するファイルだけを変換し、ブラウザ向けのコードからハンドラを取り除きます。devでこのファイルを書き換えると、パターンを読み直してブラウザを再読み込みします
-- `server`: サーバーのエントリーポイント。`crossbuck build` はここからサーバー向けの出力を作ります
+- `server`: サーバーのエントリーポイント。`vite build` はここからサーバー向けの出力を作ります
 - `client`: ブラウザのエントリーポイント。HTMLはここを読み込む `<script>` を含みます
-
-`crossbuck dev` と `crossbuck build` は、このプラグインが入っていなければエラーで止まります。
 
 ### 7. tsconfig.json
 
@@ -156,7 +143,7 @@ export default defineConfig({
 }
 ```
 
-`import.meta.glob` と `import.meta.env` の型は `vite/client` にあります。`skipLibCheck` を外すと、Viteの型定義が使うNodeの型などが見つからず、エラーになります。
+`import.meta.glob` と `import.meta.env` の型は `vite/client` にあります。
 
 ハンドラで `process` や `node:fs` のようなNodeのAPIを使うときは、`@types/node` を入れて `types` に `"node"` を足します。
 
@@ -175,18 +162,6 @@ const HomePage = ({ message }: { message: string }) => <h1>{message}</h1>;
 npm run dev
 ```
 
-`http://localhost:3000` で表示されます。
+`http://localhost:5173` で表示されます。
 
-### ここまでのファイル
-
-```
-my-app/
-├─ package.json
-├─ tsconfig.json
-├─ vite.config.ts
-├─ pages.tsx
-├─ server.ts
-├─ client.ts
-└─ pages/
-   └─ index.tsx
-```
+本番として動かす手順は、[deployment.md](./deployment.md) を読んでください。

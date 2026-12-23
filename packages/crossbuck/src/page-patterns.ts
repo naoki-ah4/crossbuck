@@ -1,6 +1,7 @@
 import path from "node:path";
 import picomatch from "picomatch";
-import { parseSync, Visitor, type ESTree } from "vite";
+import { Visitor, type ESTree } from "vite";
+import { parseProgram } from "./page-transform.js";
 
 export type PageMatcher = (moduleId: string) => boolean;
 
@@ -45,11 +46,7 @@ const assertSupportedOptions = (argument: ESTree.Argument | undefined, file: str
 
 /** pagesのファイルに書いたimport.meta.globのパターンを、書かれたまますべて取り出す */
 export const readPagePatterns = (code: string, file: string): string[] => {
-  const { program, errors } = parseSync(file, code, { lang: /\.[jt]sx$/.test(file) ? "tsx" : "ts" });
-  const [firstError] = errors;
-  if (firstError) {
-    throw new Error(`Failed to parse ${file}: ${firstError.message}`);
-  }
+  const program = parseProgram(file, code);
   const patterns: string[] = [];
   new Visitor({
     CallExpression: (node) => {
@@ -66,6 +63,8 @@ export const readPagePatterns = (code: string, file: string): string[] => {
   return patterns;
 };
 
+export const toPosixPath = (filePath: string): string => filePath.split(path.sep).join(path.posix.sep);
+
 const resolvePattern = (pattern: string, root: string, file: string): string => {
   const negated = pattern.startsWith("!");
   const body = negated ? pattern.slice(1) : pattern;
@@ -77,7 +76,7 @@ const resolvePattern = (pattern: string, root: string, file: string): string => 
   if (base === undefined) {
     throw new Error(`Patterns of import.meta.glob in ${file} must start with /, ./ or ../: ${pattern}`);
   }
-  const resolved = path.posix.join(base.split(path.sep).join(path.posix.sep), body.startsWith("/") ? `.${body}` : body);
+  const resolved = path.posix.join(toPosixPath(base), body.startsWith("/") ? `.${body}` : body);
   return negated ? `!${resolved}` : resolved;
 };
 
@@ -102,15 +101,14 @@ export type PageKeyResolver = (file: string) => string;
 /** Viteのimport.meta.globと同じ規則で、ページのファイルからglobのキーを作る */
 export const createPageKeyResolver = (patterns: readonly string[], root: string, file: string): PageKeyResolver => {
   const isRelative = patterns.every((pattern) => pattern.startsWith(".") || pattern.startsWith("!"));
-  const toPosix = (filePath: string) => filePath.split(path.sep).join(path.posix.sep);
   const withDotPrefix = (relativePath: string) =>
     relativePath.startsWith("./") || relativePath.startsWith("../") ? relativePath : `./${relativePath}`;
   return (pageFile) => {
     const filePath = toFilePath(pageFile);
     if (isRelative) {
-      return withDotPrefix(toPosix(path.relative(path.dirname(file), filePath)));
+      return withDotPrefix(toPosixPath(path.relative(path.dirname(file), filePath)));
     }
-    const fromRoot = toPosix(path.relative(root, filePath));
+    const fromRoot = toPosixPath(path.relative(root, filePath));
     return fromRoot.startsWith("./") || fromRoot.startsWith("../") ? fromRoot : `/${fromRoot}`;
   };
 };

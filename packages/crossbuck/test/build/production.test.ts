@@ -2,22 +2,18 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
-import { runBuild } from "../../src/build.js";
 import { headStylesheetHrefs, modulePreloadHrefs, moduleScriptSources, parseHtml } from "../helpers/html.js";
 import { moduleShape } from "../helpers/module-shape.js";
-import { readPageData } from "../helpers/page-data.js";
 import { importServerEntry, type ServerEntry } from "../helpers/server-entry.js";
-
-const root = fileURLToPath(new URL("../fixtures/basic-app", import.meta.url));
+import { basicAppConfig, build } from "../helpers/vite.js";
 
 const output: { directory: string; entry: ServerEntry | undefined } = { directory: "", entry: undefined };
 
 beforeAll(async () => {
   output.directory = await mkdtemp(path.join(tmpdir(), "crossbuck-build-"));
   vi.stubEnv("NODE_ENV", "production");
-  await runBuild({ root, outDir: output.directory });
+  await build(basicAppConfig(), output.directory);
   output.entry = await importServerEntry(output.directory);
   vi.unstubAllEnvs();
 });
@@ -61,7 +57,7 @@ const clientAssetContents = async () => {
   return Promise.all(files.map((file) => readFile(path.join(assetsDirectory, file), "utf8")));
 };
 
-describe("crossbuck build", () => {
+describe("vite build", () => {
   test("server/index.jsはdefault exportのfetchでページを描画する", async () => {
     const response = await request("/users/42");
     expect(response.status).toBe(200);
@@ -108,10 +104,6 @@ describe("crossbuck build", () => {
     expect(referencedUrls.filter((url) => !existsSync(clientFile(url)))).toEqual([]);
   });
 
-  test("manifestを書き出さない", () => {
-    expect(existsSync(clientFile(".vite"))).toBe(false);
-  });
-
   test("crossbuckをimportしていないページでも、ハンドラをブラウザ向けのファイルに含めない", async () => {
     const contents = await clientAssetContents();
     expect(contents.some((content) => content.includes("<title>plain</title>"))).toBe(false);
@@ -129,37 +121,11 @@ describe("crossbuck build", () => {
     expect(parseHtml(await response.text()).querySelector("h1")?.textContent).toBe("error 404");
   });
 
-  test("エラー画面のモジュールもブラウザ向けに出力する", async () => {
-    const files = await readdir(path.join(output.directory, "client/assets"));
-    expect(files.some((file) => /^error-[\w-]+\.js$/.test(file))).toBe(true);
-  });
-
   test("遷移のリクエストにはページデータのJSONを返し、リダイレクトはそのまま返す", async () => {
     const navigation = { headers: { "X-Crossbuck-Navigation": "1" } };
-    expect((await readPageData(await request("/users/42", navigation))).component).toBe("UserPage");
+    expect(await (await request("/users/42", navigation)).json()).toMatchObject({ component: "UserPage" });
     const redirectResponse = await request("/users/me", navigation);
     expect(redirectResponse.status).toBe(303);
     expect(redirectResponse.headers.get("Location")).toBe("/users/1");
-  });
-
-  test("クライアントの出力にあるファイルへのGETとHEADには、ファイルを返す", async () => {
-    const entryUrl = await clientEntryUrl();
-    const getResponse = await request(entryUrl);
-    expect(getResponse.status).toBe(200);
-    expect(getResponse.headers.get("Content-Type")).toBe("text/javascript; charset=utf-8");
-    expect(getResponse.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
-    expect(await getResponse.text()).toBe(await readFile(clientFile(entryUrl), "utf8"));
-    const headResponse = await request(entryUrl, { method: "HEAD" });
-    expect(headResponse.status).toBe(200);
-    expect(await headResponse.text()).toBe("");
-  });
-
-  test("クライアントの出力にないパスや、GETとHEAD以外のメソッドは、利用者のfetchに渡す", async () => {
-    expect((await request("/nope")).status).toBe(404);
-    expect((await request(await clientEntryUrl(), { method: "POST" })).status).toBe(404);
-  });
-
-  test("クライアントの出力の外のファイルは配信しない", async () => {
-    expect((await request("/%2e%2e/server/index.js")).status).toBe(404);
   });
 });

@@ -37,13 +37,11 @@ const markAsHelperResponse = (response: Response): Response => {
   return response;
 };
 
-/** redirect()かjson()が作った応答か。ハンドラが自分で作ったResponseと区別する */
+/** redirect()が作った応答か。ハンドラが自分で作ったResponseと区別する */
 export const isHelperResponse = (response: Response): boolean => helperResponses.has(response);
 
 export const redirect = (location: string, status: RedirectStatus = 303): Response =>
   markAsHelperResponse(new Response(null, { status, headers: { Location: location } }));
-
-export const json = <T>(data: T, init?: ResponseInit): Response => markAsHelperResponse(Response.json(data, init));
 
 /** エラー画面をそのステータスで表示する */
 export const error = (status: ErrorStatus): ErrorResult => {

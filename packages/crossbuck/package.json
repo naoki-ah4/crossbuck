@@ -8,9 +8,6 @@
     "url": "git+https://github.com/naoki-ah4/crossbuck.git",
     "directory": "packages/crossbuck"
   },
-  "bin": {
-    "crossbuck": "./dist/cli.js"
-  },
   "files": [
     "dist"
   ],
@@ -37,8 +34,6 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",
-    "@oxc-project/types": "0.163.0",
-    "oxc-parser": "0.163.0",
     "oxc-walker": "1.1.1",
     "picomatch": "^4.0.7"
   },
@@ -52,7 +47,6 @@
     "playwright": "^1.66.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "valibot": "^1.6.0",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"
   },

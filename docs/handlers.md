@@ -16,8 +16,6 @@ export const POST: Handler = async ({ request, params }) => {
 };
 ```
 
-フォームの送信を受ける書き方は、[forms.md](./forms.md) にあります。
-
 使えるメソッドは `GET`、`QUERY`、`POST`、`PUT`、`PATCH`、`DELETE`、`HEAD`、`OPTIONS` です。
 
 ### ALL
@@ -60,10 +58,7 @@ export const GET: Handler<AppEnv> = ({ c }) => render(UserPage, { user: c.var.us
 | `Response`                          | そのまま返します                                                 |
 | `error(status)`                     | エラー画面をそのステータスで表示します。[errors.md](./errors.md) |
 
-`Response` を作る補助関数があります。
-
-- `redirect(location, status)`: リダイレクトします。`status` は301、302、303、307、308のどれかで、省略すると303です
-- `json(data, init)`: `data` をJSONにした `Response` を返します。`init` には `Response` と同じく `status` や `headers` を渡せます
+`redirect(location, status)` は、リダイレクトする `Response` を返します。`status` は301、302、303、307、308のどれかで、省略すると303です。
 
 `Response` を返せるので、ページとAPIに区別はありません。
 
@@ -71,7 +66,7 @@ export const GET: Handler<AppEnv> = ({ c }) => render(UserPage, { user: c.var.us
 
 ### ヘッダーとCookie
 
-`c.header()` や `hono/cookie` の `setCookie()` で設定したヘッダーは、`render()`、`redirect()`、`json()` の応答と、`error()` で出すエラー画面の応答に入ります。ハンドラで例外が起きたときのエラー画面にも、例外の前に設定したヘッダーが入ります。`render()` の `headers` や `json()` の `init` に同じ名前のヘッダーがあれば、そちらを使います。`Set-Cookie` と `Vary` は、両方の値が入ります。
+`c.header()` や `hono/cookie` の `setCookie()` で設定したヘッダーは、`render()`、`redirect()` の応答と、`error()` で出すエラー画面の応答に入ります。ハンドラで例外が起きたときのエラー画面にも、例外の前に設定したヘッダーが入ります。`render()` の `headers` に同じ名前のヘッダーがあれば、そちらを使います。`Set-Cookie` と `Vary` は、両方の値が入ります。
 
 ハンドラが自分で作った `Response` は、そのまま返します。`c.header()` で設定したヘッダーは入りません。
 

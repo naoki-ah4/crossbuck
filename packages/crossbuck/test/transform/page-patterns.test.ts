@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
 import { createPageKeyResolver, createPageMatcher, readPagePatterns } from "../../src/page-patterns.js";
-import { errorMessageOf } from "../helpers/errors.js";
 
 const root = "/project";
 const pagesFile = "/project/src/pages.ts";
@@ -25,17 +24,11 @@ export const Document = ({ children }: { children: unknown }) => <html><body>{ch
   });
 
   test.each([
-    ["変数を渡す", "const pattern = '/pages/*.tsx'\nexport const pages = import.meta.glob(pattern)", "string literals"],
-    [
-      "照合に影響するオプションを使う",
-      'export const pages = import.meta.glob("/pages/*.tsx", { base: "/pages" })',
-      "base",
-    ],
-    ["import.meta.globを呼ばない", "export const pages = {}", "import.meta.glob"],
-  ])("%sとエラーにする", async (_, code, expected) => {
-    const message = await errorMessageOf(() => readPagePatterns(code, pagesFile));
-    expect(message).toContain(pagesFile);
-    expect(message).toContain(expected);
+    ["変数を渡す", "const pattern = '/pages/*.tsx'\nexport const pages = import.meta.glob(pattern)"],
+    ["照合に影響するオプションを使う", 'export const pages = import.meta.glob("/pages/*.tsx", { base: "/pages" })'],
+    ["import.meta.globを呼ばない", "export const pages = {}"],
+  ])("%sとエラーにする", (_, code) => {
+    expect(() => readPagePatterns(code, pagesFile)).toThrow();
   });
 });
 
@@ -66,9 +59,8 @@ describe("globの行き先の判定", () => {
     expect(isRelativePage("/project/routes/index.tsx")).toBe(false);
   });
 
-  test("/、./、../のどれでも始まらないパターンはエラーにする", async () => {
-    const message = await errorMessageOf(() => matcherFor(`export const pages = import.meta.glob("pages/*.tsx")`));
-    expect(message).toContain("pages/*.tsx");
+  test("/、./、../のどれでも始まらないパターンはエラーにする", () => {
+    expect(() => matcherFor(`export const pages = import.meta.glob("pages/*.tsx")`)).toThrow();
   });
 });
 

@@ -1,13 +1,14 @@
 import { readFile } from "node:fs/promises";
 import { isBuiltin } from "node:module";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import type { Plugin, ResolvedConfig, Rolldown } from "vite";
-import { hotUpdateEventName } from "./page-module.js";
+import { getRequestListener } from "@hono/node-server";
+import { isRunnableDevEnvironment, type Plugin, type Rolldown } from "vite";
+import { hotUpdateEventName, type ClientEntry } from "./page-module.js";
 import {
   createPageKeyResolver,
   createPageMatcher,
   readPagePatterns,
+  toPosixPath,
   type PageKeyResolver,
   type PageMatcher,
 } from "./page-patterns.js";
@@ -17,31 +18,29 @@ const documentModuleId = "virtual:crossbuck/document";
 const resolvedDocumentModuleId = `\0${documentModuleId}`;
 const hotUpdateModuleId = "virtual:crossbuck/hot-update";
 const resolvedHotUpdateModuleId = `\0${hotUpdateModuleId}`;
-export const serverEntryModuleId = "virtual:crossbuck/server-entry";
-const resolvedServerEntryModuleId = `\0${serverEntryModuleId}`;
-const nodeEntryModuleId = "virtual:crossbuck/node-entry";
-const serveClientModuleId = "virtual:crossbuck/serve-client";
-const ownModuleIds = new Map([
-  [nodeEntryModuleId, "./node-server.js"],
-  [serveClientModuleId, "./serve-client.js"],
-]);
 
 const browserExternalId = "__vite-browser-external";
 
 /** Vite は依存の走査で `scan: true` を渡すが、フックの型には無い */
 const isDependencyScan = (options: object) => "scan" in options && options.scan === true;
 
-export const defaultOutDir = "dist";
+const defaultOutDir = "dist";
 
-export type OutputDirectories = {
+type OutputDirectories = {
   client: string;
   server: string;
 };
 
-export const outputDirectories = (outDir: string): OutputDirectories => ({
+const outputDirectories = (outDir: string): OutputDirectories => ({
   client: path.join(outDir, "client"),
   server: path.join(outDir, "server"),
 });
+
+type ServerEntry = {
+  default: {
+    fetch: (request: Request) => Response | Promise<Response>;
+  };
+};
 
 export type CrossbuckPluginOptions = {
   /** import.meta.globでページとエラー画面を読み込むファイル。rootからの相対パス */
@@ -50,18 +49,6 @@ export type CrossbuckPluginOptions = {
   server: string;
   /** ブラウザの入口。rootからの相対パス */
   client: string;
-  /** ビルドしたサーバーの fetch でクライアントの出力を配信する。既定は true */
-  serveClient?: boolean;
-};
-
-export const pluginName = "crossbuck";
-
-export const assertCrossbuckPlugin = (config: Pick<ResolvedConfig, "plugins">): void => {
-  if (!config.plugins.some((plugin) => plugin.name === pluginName)) {
-    throw new Error(
-      `Add crossbuck() to the plugins in vite.config.ts, e.g. plugins: [crossbuck({ pages: "./pages.tsx", server: "./server.ts", client: "./client.ts" })]`,
-    );
-  }
 };
 
 const readPagesFile = async (pagesFile: string): Promise<string> => {
@@ -85,15 +72,7 @@ const loadPageFiles = async (pagesFile: string, root: string): Promise<PageFiles
   };
 };
 
-const toRootRelativePath = (root: string, file: string): string =>
-  path.relative(root, file).split(path.sep).join(path.posix.sep);
-
-type ClientEntry = {
-  modules: string[];
-  preloads: string[];
-  styles: string[];
-  pageStyles: Record<string, string[]>;
-};
+const toRootRelativePath = (root: string, file: string): string => toPosixPath(path.relative(root, file));
 
 const devClientEntry = (clientEntry: string): ClientEntry => ({
   modules: ["/@vite/client", `/@id/${hotUpdateModuleId}`, `/${clientEntry}`],
@@ -175,7 +154,7 @@ const hotUpdateModule = `import.meta.hot.on("vite:afterUpdate", ({ updates }) =>
 const clientEntryModule = (clientEntry: ClientEntry): string =>
   `export const clientEntry = ${JSON.stringify(clientEntry)}`;
 
-export const crossbuck = ({ pages, server, client, serveClient = true }: CrossbuckPluginOptions): Plugin => {
+export const crossbuck = ({ pages, server, client }: CrossbuckPluginOptions): Plugin => {
   const state: {
     root: string;
     base: string;
@@ -200,12 +179,14 @@ export const crossbuck = ({ pages, server, client, serveClient = true }: Crossbu
     pageFiles: { isPage: () => false, toPageKey: (file) => file },
   };
   return {
-    name: pluginName,
+    name: "crossbuck",
     sharedDuringBuild: true,
     config: (userConfig, { command }) => {
       const root = path.resolve(userConfig.root ?? process.cwd());
       state.directories = outputDirectories(userConfig.build?.outDir ?? defaultOutDir);
       return {
+        appType: "custom",
+        builder: {},
         ssr: { noExternal: command === "build" ? true : ["crossbuck"] },
         environments: {
           client: {
@@ -221,7 +202,7 @@ export const crossbuck = ({ pages, server, client, serveClient = true }: Crossbu
                 : {},
             build: {
               outDir: state.directories.server,
-              rolldownOptions: { input: { index: serverEntryModuleId, node: nodeEntryModuleId } },
+              rolldownOptions: { input: { index: path.resolve(root, server) } },
             },
           },
         },
@@ -237,7 +218,31 @@ export const crossbuck = ({ pages, server, client, serveClient = true }: Crossbu
       state.clientEntry = toRootRelativePath(config.root, state.clientEntryFile);
       state.pageFiles = await loadPageFiles(state.pagesFile, config.root);
     },
+    buildApp: async (builder) => {
+      const { client: clientEnvironment, ssr } = builder.environments;
+      if (!clientEnvironment || !ssr) {
+        throw new Error("Vite's client and ssr environments were not found");
+      }
+      await builder.build(clientEnvironment);
+      await builder.build(ssr);
+    },
     configureServer: (server) => {
+      const ssr = server.environments.ssr;
+      if (!ssr || !isRunnableDevEnvironment(ssr)) {
+        throw new Error("Vite's ssr environment cannot run modules");
+      }
+      const listener = getRequestListener(async (request) => {
+        try {
+          const entry = await ssr.runner.import<ServerEntry>(state.serverEntryFile);
+          return await entry.default.fetch(request);
+        } catch (error) {
+          if (error instanceof Error) {
+            server.ssrFixStacktrace(error);
+          }
+          console.error(error);
+          return new Response("Internal Server Error", { status: 500 });
+        }
+      });
       server.watcher.add(state.pagesFile);
       const reloadPages = async () => {
         try {
@@ -258,6 +263,11 @@ export const crossbuck = ({ pages, server, client, serveClient = true }: Crossbu
           void reloadPages();
         }
       });
+      return () => {
+        server.middlewares.use((incoming, outgoing) => {
+          void listener(incoming, outgoing);
+        });
+      };
     },
     hotUpdate({ file, modules, server }) {
       if (this.environment.config.consumer !== "server" || modules.length === 0) {
@@ -284,27 +294,12 @@ export const crossbuck = ({ pages, server, client, serveClient = true }: Crossbu
         if (id === hotUpdateModuleId) {
           return resolvedHotUpdateModuleId;
         }
-        if (id === serverEntryModuleId) {
-          return resolvedServerEntryModuleId;
-        }
-        const ownModule = ownModuleIds.get(id);
-        return ownModule ? this.resolve(ownModule, fileURLToPath(import.meta.url)) : undefined;
+        return undefined;
       },
     },
     load: (id) => {
       if (id === resolvedHotUpdateModuleId) {
         return hotUpdateModule;
-      }
-      if (id === resolvedServerEntryModuleId) {
-        const userEntry = JSON.stringify(state.serverEntryFile);
-        if (state.command === "serve" || !serveClient) {
-          return `export { default } from ${userEntry}`;
-        }
-        return [
-          `import app from ${userEntry}`,
-          `import { serveClientFiles } from ${JSON.stringify(serveClientModuleId)}`,
-          `export default serveClientFiles(app, new URL("../client/", import.meta.url), ${JSON.stringify(state.base)})`,
-        ].join(";");
       }
       if (id !== resolvedDocumentModuleId) {
         return undefined;

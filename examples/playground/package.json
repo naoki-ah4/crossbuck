@@ -3,13 +3,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "crossbuck dev",
-    "build": "crossbuck build",
+    "dev": "vite",
+    "build": "vite build",
     "start": "node dist/server/node.js",
     "xbuck": "crossbuck",
     "typecheck": "tsc"
   },
   "dependencies": {
+    "@hono/node-server": "^2.1.13",
     "crossbuck": "workspace:*",
     "hono": "^5.0.0",
     "react": "^19.3.1",

@@ -66,6 +66,16 @@ describe("hydrate", () => {
     expect(consoleError).not.toHaveBeenCalled();
   });
 
+  test("navigate()で離れたページを読み直したら、離れたときの位置を表示する", async () => {
+    const scrollTo = vi.spyOn(window, "scrollTo");
+    await loadServerHtml("/");
+    history.replaceState({ scrollY: 1200 }, "");
+    history.scrollRestoration = "manual";
+    await hydrate(pages, { root: "/pages", document: TestDocument });
+    expect(scrollTo).toHaveBeenCalledWith(0, 1200);
+    expect(history.scrollRestoration).toBe("auto");
+  });
+
   test.each([
     ["/chosen-layout", "main > button", "div[data-layout=plain]"],
     ["/chosen-layout?plain", "div[data-layout=plain] > button", "main"],

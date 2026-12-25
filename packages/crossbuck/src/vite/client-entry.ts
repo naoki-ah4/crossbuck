@@ -12,6 +12,7 @@ export const devClientEntry = (clientEntry: string): ClientEntry => ({
   preloads: [],
   styles: [],
   pageStyles: {},
+  pageModules: {},
 });
 
 export type ClientEntryOutput = {
@@ -19,11 +20,12 @@ export type ClientEntryOutput = {
   imports: readonly string[];
   css: readonly string[];
   pageCss: Record<string, string[]>;
+  pageChunks: Record<string, string[]>;
 };
 
-/** チャンクと、それが静的にimportするチャンクをたどって、読み込むCSSを集める */
-const collectImportedCss = (bundle: Rolldown.OutputBundle, chunk: Rolldown.OutputChunk): string[] => {
-  const css = new Set<string>();
+/** チャンクと、それが静的にimportするチャンクをたどって集める。importされる側が先に並ぶ */
+const collectStaticChunks = (bundle: Rolldown.OutputBundle, chunk: Rolldown.OutputChunk): Rolldown.OutputChunk[] => {
+  const collected: Rolldown.OutputChunk[] = [];
   const visited = new Set<string>();
   const visit = (current: Rolldown.OutputChunk) => {
     if (visited.has(current.fileName)) {
@@ -36,13 +38,15 @@ const collectImportedCss = (bundle: Rolldown.OutputBundle, chunk: Rolldown.Outpu
         visit(imported);
       }
     }
-    for (const cssFile of current.viteMetadata?.importedCss ?? []) {
-      css.add(cssFile);
-    }
+    collected.push(current);
   };
   visit(chunk);
-  return [...css];
+  return collected;
 };
+
+const importedCssOf = (chunks: readonly Rolldown.OutputChunk[]): string[] => [
+  ...new Set(chunks.flatMap((chunk) => [...(chunk.viteMetadata?.importedCss ?? [])])),
+];
 
 export const findClientEntryOutput = (
   bundle: Rolldown.OutputBundle,
@@ -56,25 +60,34 @@ export const findClientEntryOutput = (
   }
   const pageKeyOf = ({ facadeModuleId }: Rolldown.OutputChunk) =>
     facadeModuleId !== null && isPage(facadeModuleId) ? toPageKey(facadeModuleId) : undefined;
-  const pageCss = chunks.flatMap((chunk) => {
+  const pages = chunks.flatMap((chunk) => {
     const key = pageKeyOf(chunk);
-    return key === undefined ? [] : [[key, collectImportedCss(bundle, chunk)] as const];
+    return key === undefined ? [] : [{ key, staticChunks: collectStaticChunks(bundle, chunk) }];
   });
   return {
     file: entry.fileName,
     imports: entry.imports,
-    css: collectImportedCss(bundle, entry),
-    pageCss: Object.fromEntries(pageCss),
+    css: importedCssOf(collectStaticChunks(bundle, entry)),
+    pageCss: Object.fromEntries(pages.map(({ key, staticChunks }) => [key, importedCssOf(staticChunks)])),
+    pageChunks: Object.fromEntries(
+      pages.map(({ key, staticChunks }) => [key, staticChunks.map(({ fileName }) => fileName)]),
+    ),
   };
 };
 
-export const builtClientEntry = ({ file, imports, css, pageCss }: ClientEntryOutput, base: string): ClientEntry => {
+export const builtClientEntry = (
+  { file, imports, css, pageCss, pageChunks }: ClientEntryOutput,
+  base: string,
+): ClientEntry => {
   const toUrl = (outputFile: string) => `${base}${outputFile}`;
+  const toUrlsByPage = (filesByPage: Record<string, string[]>) =>
+    Object.fromEntries(Object.entries(filesByPage).map(([key, files]) => [key, files.map(toUrl)]));
   return {
     modules: [toUrl(file)],
     preloads: imports.map(toUrl),
     styles: css.map(toUrl),
-    pageStyles: Object.fromEntries(Object.entries(pageCss).map(([key, files]) => [key, files.map(toUrl)])),
+    pageStyles: toUrlsByPage(pageCss),
+    pageModules: toUrlsByPage(pageChunks),
   };
 };
 

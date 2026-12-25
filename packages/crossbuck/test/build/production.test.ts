@@ -51,11 +51,29 @@ const stylesheetContentsOf = async (pathname: string): Promise<string[]> => {
   return Promise.all(headStylesheetHrefs(document).map((href) => readFile(clientFile(href), "utf8")));
 };
 
-const clientAssetContents = async () => {
+const clientAssets = async () => {
   const assetsDirectory = path.join(output.directory, "client/assets");
   const files = await readdir(assetsDirectory);
-  return Promise.all(files.map((file) => readFile(path.join(assetsDirectory, file), "utf8")));
+  return Promise.all(
+    files.map(async (file) => ({
+      url: `/assets/${file}`,
+      content: await readFile(path.join(assetsDirectory, file), "utf8"),
+    })),
+  );
 };
+
+const clientAssetContents = async () => (await clientAssets()).map(({ content }) => content);
+
+const clientChunkUrlContaining = async (text: string): Promise<string> => {
+  const urls = (await clientAssets()).flatMap(({ url, content }) => (content.includes(text) ? [url] : []));
+  if (urls.length !== 1 || urls[0] === undefined) {
+    throw new Error(`expected exactly one client chunk containing ${JSON.stringify(text)}`);
+  }
+  return urls[0];
+};
+
+const modulePreloadsOf = async (pathname: string): Promise<string[]> =>
+  modulePreloadHrefs(parseHtml(await (await request(pathname)).text()));
 
 describe("vite build", () => {
   test("server/index.jsはdefault exportのfetchでページを描画する", async () => {
@@ -74,7 +92,29 @@ describe("vite build", () => {
     const entryUrl = await clientEntryUrl();
     const importedUrls = await staticImportUrlsOf(entryUrl);
     expect(importedUrls).not.toEqual([]);
-    expect(modulePreloadHrefs(await homeDocument()).toSorted()).toEqual([entryUrl, ...importedUrls].toSorted());
+    expect(await modulePreloadsOf("/")).toEqual(expect.arrayContaining([entryUrl, ...importedUrls]));
+  });
+
+  test.each([
+    ["/", "HomePage"],
+    ["/chosen-layout", "chosen layout"],
+  ])(
+    "%sのHTMLは、入口の分に加えて、描画するページのチャンクと、それが静的にimportするチャンクだけをmodulepreloadで先読みさせる",
+    async (pathname, textInPageChunk) => {
+      const entryUrl = await clientEntryUrl();
+      const pageUrl = await clientChunkUrlContaining(textInPageChunk);
+      const entryImportUrls = await staticImportUrlsOf(entryUrl);
+      const pageImportUrls = await staticImportUrlsOf(pageUrl);
+      expect(pageImportUrls.filter((url) => url !== entryUrl && !entryImportUrls.includes(url))).not.toEqual([]);
+      expect((await modulePreloadsOf(pathname)).toSorted()).toEqual(
+        [...new Set([entryUrl, ...entryImportUrls, pageUrl, ...pageImportUrls])].toSorted(),
+      );
+    },
+  );
+
+  test("HTMLは描画しないページのチャンクを先読みさせない", async () => {
+    const otherPageUrl = await clientChunkUrlContaining("chosen layout");
+    expect(await modulePreloadsOf("/users/42")).not.toContain(otherPageUrl);
   });
 
   test("HTMLはclient.tsがimportするCSSを<head>で読み込ませる", async () => {

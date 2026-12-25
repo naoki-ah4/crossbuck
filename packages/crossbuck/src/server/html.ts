@@ -18,7 +18,7 @@ const ClientAssets = ({ page }: { page: string }) => {
   for (const href of [...clientEntry.styles, ...(clientEntry.pageStyles[page] ?? [])]) {
     preinit(href, { as: "style", precedence: "default" });
   }
-  for (const href of clientEntry.preloads) {
+  for (const href of [...clientEntry.preloads, ...(clientEntry.pageModules[page] ?? [])]) {
     preloadModule(href);
   }
   return null;

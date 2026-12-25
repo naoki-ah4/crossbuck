@@ -5,4 +5,6 @@ export type ClientEntry = {
   styles: string[];
   /** ページのキーごとの、ページのモジュールが読み込むCSSのURL */
   pageStyles: Record<string, string[]>;
+  /** ページのキーごとの、ページのチャンクとそれが静的にimportするチャンクのURL */
+  pageModules: Record<string, string[]>;
 };

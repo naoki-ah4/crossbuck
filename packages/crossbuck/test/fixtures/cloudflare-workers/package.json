@@ -12,7 +12,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "crossbuck": "workspace:*",
-    "hono": "^5.0.0",
+    "hono": "^5.0.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^7.0.2",

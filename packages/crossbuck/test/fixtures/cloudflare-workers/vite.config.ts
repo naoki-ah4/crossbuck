@@ -9,7 +9,7 @@ const useCloudflarePlugin = process.env.FIXTURE_CLOUDFLARE_PLUGIN === "true";
 
 export default defineConfig({
   plugins: [
-    crossbuck({ pages: "./pages.tsx", server: "./server.ts", client: "./client.ts" }),
+    crossbuck({ pages: "./pages.tsx", server: "./server.ts", client: "./client.ts", devServer: !useCloudflarePlugin }),
     useCloudflarePlugin && cloudflare({ configPath: "./wrangler.plugin.json", viteEnvironment: { name: "ssr" } }),
   ],
   resolve: {

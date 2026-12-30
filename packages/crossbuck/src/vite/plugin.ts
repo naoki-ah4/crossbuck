@@ -43,9 +43,15 @@ export type CrossbuckPluginOptions = {
   server: string;
   /** ブラウザの入口。rootからの相対パス */
   client: string;
+  /**
+   * 開発サーバーのリクエストを、Viteのssr環境で動かしたサーバーの入口に渡すか。既定はtrue。
+   * `@cloudflare/vite-plugin` のように、ほかのプラグインがリクエストを受けるときはfalseにする。
+   * falseでも、pagesファイルの変更は監視する
+   */
+  devServer?: boolean;
 };
 
-export const crossbuck = ({ pages, server, client }: CrossbuckPluginOptions): Plugin => {
+export const crossbuck = ({ pages, server, client, devServer = true }: CrossbuckPluginOptions): Plugin => {
   const state: {
     root: string;
     base: string;
@@ -118,10 +124,13 @@ export const crossbuck = ({ pages, server, client }: CrossbuckPluginOptions): Pl
       await builder.build(ssr);
     },
     configureServer: (server) => {
-      const listener = createServerEntryListener(server, state.serverEntryFile);
       watchPagesFile(server, state.pagesFile, async () => {
         state.pageFiles = await loadPageFiles(state.pagesFile, state.root);
       });
+      if (!devServer) {
+        return undefined;
+      }
+      const listener = createServerEntryListener(server, state.serverEntryFile);
       return () => {
         server.middlewares.use((incoming, outgoing) => {
           void listener(incoming, outgoing);

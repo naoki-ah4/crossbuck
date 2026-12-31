@@ -28,16 +28,16 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import { crossbuck } from "crossbuck/vite";
 import { defineConfig } from "vite";
 
-export default defineConfig(({ command }) => ({
+export default defineConfig({
   plugins: [
-    crossbuck({ pages: "./pages.tsx", server: "./server.ts", client: "./client.ts" }),
-    command === "build" && cloudflare({ viteEnvironment: { name: "ssr" } }),
+    crossbuck({ pages: "./pages.tsx", server: "./server.ts", client: "./client.ts", devServer: false }),
+    cloudflare({ viteEnvironment: { name: "ssr" } }),
   ],
-}));
+});
 ```
 
 - `viteEnvironment` に `ssr` を指定して、サーバー向けの環境を Worker にします
-- `cloudflare()` はビルドのときだけ使います。開発サーバーは Node で動きます
+- 開発サーバーでも、リクエストは `cloudflare()` が workerd で動かした Worker に渡します。そのため `crossbuck()` には `devServer: false` を指定し、リクエストを受けないようにします
 
 `wrangler.jsonc` の `main` には、`crossbuck()` の `server` と同じファイルを書きます。
 
@@ -74,7 +74,7 @@ export const GET: Handler<AppEnv> = ({ c }) => render(HomePage, { message: c.env
 const HomePage = ({ message }: { message: string }) => <h1>{message}</h1>;
 ```
 
-開発サーバーはNodeで動くので、`c.env` にバインディングは入りません。バインディングを使うページは、ビルドしてから `npx wrangler dev` で確かめます。
+`cloudflare()` を使うと、開発サーバーでも `c.env` に `wrangler.jsonc` のバインディングが入ります。`cloudflare()` を使わずに wrangler に `server/index.js` を渡すときは、開発サーバーが Node で動くので、バインディングは入りません。ビルドしてから `npx wrangler dev` で確かめます。
 
 ## wrangler に server/index.js を渡す
 

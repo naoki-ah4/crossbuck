@@ -125,6 +125,7 @@ export default defineConfig({
 - `pages`: ページの一覧のファイル。`crossbuck()` はこのファイルの `import.meta.glob` のパターンに一致するファイルだけを変換し、ブラウザ向けのコードからハンドラを取り除きます。devでこのファイルを書き換えると、パターンを読み直してブラウザを再読み込みします
 - `server`: サーバーのエントリーポイント。`vite build` はここからサーバー向けの出力を作ります
 - `client`: ブラウザのエントリーポイント。HTMLはここを読み込む `<script>` を含みます
+- `devServer`: 省略できます。既定の `true` では、開発サーバーへのリクエストを、Viteのssr環境で動かした `server` の `fetch` に渡します。`@cloudflare/vite-plugin` のように、ほかのプラグインがリクエストを受けるときは `false` にします([cf-workers.md](./cf-workers.md))
 
 ### 7. tsconfig.json
 
